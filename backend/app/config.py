@@ -1,0 +1,38 @@
+"""Application settings loaded from environment / .env via pydantic-settings."""
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(
+        env_file=".env",
+        env_file_encoding="utf-8",
+        extra="ignore",
+    )
+
+    app_name: str = "Oil Spill Guardian API"
+
+    # Comma-separated list of allowed CORS origins (frontend).
+    cors_origins: str = "http://localhost:5173"
+
+    # Async PostgreSQL URL.
+    database_url: str = (
+        "postgresql+asyncpg://user:password@localhost:5432/oil_spill_guardian"
+    )
+
+    # External services (from .env).
+    kpler_api_key: str = ""
+    datadocked_api_key: str = ""
+    aishub_username: str = ""
+    ais_bbox: str = "17,68,23,76"  # South,West,North,East (lat,lon,lat,lon) - Mumbai demo box
+    # NOTE: AISHub uses lat/lon order in bbox params (latmin, latmax, lonmin, lonmax).
+    ais_use_mock: bool = False  # Use mock data only when real APIs unavailable
+    cdse_client_id: str = ""
+    cdse_client_secret: str = ""
+    imagery_recent_window_hours: int = 48
+
+    @property
+    def cors_origin_list(self) -> list[str]:
+        return [o.strip() for o in self.cors_origins.split(",") if o.strip()]
+
+
+settings = Settings()
