@@ -5,7 +5,6 @@
 Reads CDSE_CLIENT_ID / CDSE_CLIENT_SECRET from .env.
 For info only, never committed with keys.
 """
-import json
 import os
 import sys
 from pathlib import Path
@@ -16,7 +15,7 @@ try:
     from dotenv import load_dotenv
 
     load_dotenv(Path(__file__).resolve().parent.parent / ".env")
-except Exception:
+except ImportError:
     pass
 
 TOKEN_URL = "https://identity.dataspace.copernicus.eu/auth/realms/CDSE/protocol/openid-connect/token"
