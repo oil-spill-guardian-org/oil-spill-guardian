@@ -22,6 +22,7 @@ class Settings(BaseSettings):
     # External services (from .env).
     kpler_api_key: str = ""
     datadocked_api_key: str = ""
+    aishub_username: str = ""
     ais_bbox: str = "17,68,23,76"  # South,West,North,East (lat,lon,lat,lon) - Mumbai demo box
     # NOTE: AISHub uses lat/lon order in bbox params (latmin, latmax, lonmin, lonmax).
     ais_use_mock: bool = False  # Use mock data only when real APIs unavailable

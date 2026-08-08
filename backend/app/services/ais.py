@@ -6,7 +6,7 @@ Rate limit: max 1 request per minute (enforced internally).
 import time
 import urllib.request
 import json
-from datetime import datetime
+from datetime import datetime, timezone
 from typing import List, Dict, Optional
 from ..config import settings
 
@@ -78,7 +78,7 @@ class AISHubService:
                 positions = data.get("positions", [])
                 print(
                     f"[AISHub] {len(positions)} vessels fetched at "
-                    f"{datetime.utcnow().isoformat()}Z"
+                    f"{datetime.now(timezone.utc).replace(tzinfo=None).isoformat()}Z"
                 )
                 return positions
         except Exception as e:

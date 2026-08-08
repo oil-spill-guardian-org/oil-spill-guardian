@@ -8,7 +8,7 @@ import time
 import urllib.request
 import urllib.parse
 import json
-from datetime import datetime
+from datetime import datetime, timezone
 from typing import List, Dict, Optional
 from ..config import settings
 
@@ -70,7 +70,7 @@ class KplerAISService:
                         "COG": props.get("cog"),
                         "HEADING": props.get("heading"),
                         "NAVSTAT": props.get("navStatus"),
-                        "TIMESTAMP": props.get("posDt", datetime.utcnow().isoformat() + "Z")
+                        "TIMESTAMP": props.get("posDt", datetime.now(timezone.utc).replace(tzinfo=None).isoformat() + "Z")
                     })
                 print("[Kpler] " + str(len(positions)) + " vessels fetched")
                 return positions

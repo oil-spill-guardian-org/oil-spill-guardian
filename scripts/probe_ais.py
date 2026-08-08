@@ -13,7 +13,7 @@ import sys
 import time
 import urllib.request
 import urllib.parse
-from datetime import datetime
+from datetime import datetime, timezone
 from pathlib import Path
 
 # --- env loading ---
@@ -54,12 +54,7 @@ def _fetch_kpler() -> list[dict] | None:
         from app.services.ais_kpler import KplerAISService
 
         service = KplerAISService()
-        url = (
-            f"https://api.kpler.com/v2/maritime/ais-latest?"
-            f"filter=BBOX(position,{LONMIN},{LATMIN},{LONMAX},{LATMAX})&"
-            f"format=json&limit=100&fields=mmsi,longitude,latitude,sog,cog,heading,navStatus,vesselName"
-        )
-        _log(f"  URL: {url[:120]}...")
+        _log(f"  Trying Kpler bbox: BBOX(position,{LONMIN},{LATMIN},{LONMAX},{LATMAX})")
 
         positions = service.get_positions(LATMIN, LATMAX, LONMIN, LONMAX, limit=100)
         if positions:
@@ -82,11 +77,7 @@ def _fetch_datadocked() -> list[dict] | None:
 
         service = DataDockedService()
         radius = 50
-        url = (
-            f"https://datadocked.com/api/vessels_operations/get-vessels-by-area?"
-            f"latitude={LAT_CENTER:.1f}&longitude={LON_CENTER:.1f}&circle_radius={radius}"
-        )
-        _log(f"  URL: {url}")
+        _log(f"  Trying circular search around lat={LAT_CENTER:.1f} lon={LON_CENTER:.1f} radius={radius}km")
 
         positions = service.get_positions(LAT_CENTER, LON_CENTER, radius)
         if positions:
@@ -119,7 +110,7 @@ def _generate_mock_data() -> list[dict]:
             "DRAUGHT": round(random.uniform(5, 15), 1),
             "DEST": random.choice(["MUMBAI", "KANDLA", "MANGALORE", "COCHIN", "GOA", ""]),
             "ETA": "",
-            "TIMESTAMP": datetime.utcnow().isoformat() + "Z",
+            "TIMESTAMP": datetime.now(timezone.utc).replace(tzinfo=None).isoformat() + "Z",
         })
 
     _log(f"  Generated {len(vessels)} mock vessels in bbox")

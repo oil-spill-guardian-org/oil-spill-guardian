@@ -9,7 +9,7 @@ Generates normal vessel traffic PLUS one vessel showing clear distress signs:
 """
 import random
 import math
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from typing import List, Dict, Optional
 from ..config import settings
 
@@ -74,7 +74,7 @@ class DistressMockAISService:
                 'DRAUGHT': round(random.uniform(5, 20), 1),
                 'DEST': random.choice(['MUMBAI', 'KANDLA', 'MANGALORE', 'COCHIN', 'GOA', 'DUBAI', 'SINGAPORE', '']),
                 'ETA': '',
-                'last_update': datetime.utcnow() - timedelta(seconds=random.randint(0, 180)),
+                'last_update': datetime.now(timezone.utc).replace(tzinfo=None) - timedelta(seconds=random.randint(0, 180)),
                 'turn_rate': random.uniform(-3, 3),
             })
         return vessels
@@ -99,7 +99,7 @@ class DistressMockAISService:
             'DRAUGHT': 18.5,  # Fully loaded
             'DEST': '',  # No destination
             'ETA': '',
-            'last_update': datetime.utcnow() - timedelta(seconds=random.randint(60, 300)),
+            'last_update': datetime.now(timezone.utc).replace(tzinfo=None) - timedelta(seconds=random.randint(60, 300)),
             'turn_rate': random.uniform(-15, 15),  # Erratic turns
             'distress': True,  # Flag for detector
         }
@@ -107,7 +107,7 @@ class DistressMockAISService:
     def _update_positions(self) -> None:
         """Update positions - distress vessel behaves badly, others normal."""
         for v in self.vessels:
-            dt = (datetime.utcnow() - v['last_update']).total_seconds()
+            dt = (datetime.now(timezone.utc).replace(tzinfo=None) - v['last_update']).total_seconds()
             dt = min(dt, 300) / 60.0
 
             if v.get('distress'):
@@ -116,7 +116,7 @@ class DistressMockAISService:
                 v['COG'] %= 360
                 v['SOG'] = max(0, min(2, v['SOG'] + random.uniform(-0.3, 0.3)))  # Barely moving
                 v['HEADING'] = (v['HEADING'] + random.uniform(-20, 20)) % 360  # Erratic heading
-                v['last_update'] = datetime.utcnow() - timedelta(seconds=random.randint(30, 180))
+                v['last_update'] = datetime.now(timezone.utc).replace(tzinfo=None) - timedelta(seconds=random.randint(30, 180))
             else:
                 # Normal vessels
                 if v['NAVSTAT'] == 5:
@@ -141,7 +141,7 @@ class DistressMockAISService:
                     v['LONGITUDE'] = max(self.lon_min - 0.5, min(self.lon_max + 0.5, v['LONGITUDE']))
 
                 v['HEADING'] = v['COG'] if v['SOG'] > 0.5 else v['HEADING']
-                v['last_update'] = datetime.utcnow()
+                v['last_update'] = datetime.now(timezone.utc).replace(tzinfo=None)
 
     def get_positions(
         self,
@@ -165,16 +165,16 @@ class DistressMockAISService:
                 'LONGITUDE': round(v['LONGITUDE'], 6),
                 'SOG': round(v['SOG'], 1),
                 'COG': round(v['COG'], 1),
-                'HEADING': round(v['HEADING'], 0) if v['HEADING'] else None,
+                'HEADING': round(v['HEADING'], 0) if v['HEADING'] is not None else None,
                 'NAVSTAT': v['NAVSTAT'],
                 'TYPE': v['TYPE_CODE'],
                 'DRAUGHT': v['DRAUGHT'],
                 'DEST': v['DEST'],
                 'ETA': v['ETA'],
-                'TIMESTAMP': datetime.utcnow().isoformat() + 'Z',
+                'TIMESTAMP': datetime.now(timezone.utc).replace(tzinfo=None).isoformat() + 'Z',
             })
 
-        ts = datetime.utcnow().isoformat() + 'Z'
+        ts = datetime.now(timezone.utc).replace(tzinfo=None).isoformat() + 'Z'
         print(f"[DistressMock] Generated {len(positions)} vessel positions at {ts}")
         if self.distress_vessel:
             dv = self.distress_vessel

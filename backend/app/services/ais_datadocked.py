@@ -8,7 +8,7 @@ import time
 import urllib.request
 import urllib.parse
 import json
-from datetime import datetime
+from datetime import datetime, timezone
 from typing import List, Dict, Optional
 from ..config import settings
 
@@ -84,7 +84,7 @@ class DataDockedService:
                         "DRAUGHT": None,
                         "DEST": "",
                         "ETA": "",
-                        "TIMESTAMP": datetime.utcnow().isoformat() + "Z",
+                        "TIMESTAMP": datetime.now(timezone.utc).replace(tzinfo=None).isoformat() + "Z",
                     })
                 print(f"[DataDocked] {len(positions)} vessels fetched")
                 return positions

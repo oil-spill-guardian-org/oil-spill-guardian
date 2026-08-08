@@ -5,7 +5,7 @@ Use this when real AIS APIs are unavailable or for testing.
 """
 import random
 import time
-from datetime import datetime
+from datetime import datetime, timezone
 from typing import List, Dict, Optional
 from ..config import settings
 
@@ -45,7 +45,7 @@ class MockAISService:
             'DRAUGHT': round(random.uniform(5, 15), 1),
             'DEST': random.choice(['MUMBAI', 'KANDLA', 'MANGALORE', 'COCHIN', 'GOA', '']),
             'ETA': '',
-            'TIMESTAMP': datetime.utcnow().isoformat() + 'Z'
+            'TIMESTAMP': datetime.now(timezone.utc).replace(tzinfo=None).isoformat() + 'Z'
         }
 
     def get_positions(
@@ -67,6 +67,6 @@ class MockAISService:
                 continue
             positions.append(self._generate_position(vessel))
         
-        ts = datetime.utcnow().isoformat() + 'Z'
+        ts = datetime.now(timezone.utc).replace(tzinfo=None).isoformat() + 'Z'
         print("[MockAIS] Generated " + str(len(positions)) + " vessel positions at " + ts)
         return positions

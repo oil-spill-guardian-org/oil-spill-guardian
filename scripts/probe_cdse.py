@@ -7,6 +7,7 @@ For info only, never committed with keys.
 """
 import json
 import os
+import sys
 from pathlib import Path
 
 import httpx
@@ -47,10 +48,15 @@ def main() -> None:
               f"expires_in={data.get('expires_in')}s")
 
         print("\n[probe_cdse] calling STAC search...")
+        parts = os.getenv("AIS_BBOX", "17,68,23,76").split(",")
+        if len(parts) != 4:
+            print("[probe_cdse] ERROR: AIS_BBOX must have 4 comma-separated values (latmin,lonmin,latmax,lonmax)")
+            sys.exit(1)
+        south, west, north, east = (float(x) for x in parts)
         headers = {"Authorization": f"Bearer {token}"}
         payload = {
             "collections": ["sentinel-2-l2a"],
-            "bbox": [17.0, 68.0, 23.0, 76.0],
+            "bbox": [west, south, east, north],
             "limit": 2,
         }
         sr = client.post(STAC_URL, json=payload, headers=headers)

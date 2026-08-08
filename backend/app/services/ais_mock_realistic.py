@@ -9,7 +9,7 @@ Generates varied vessel tracks that look like real AIS data:
 """
 import random
 import math
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from typing import List, Dict, Optional
 from ..config import settings
 
@@ -83,7 +83,7 @@ class RealisticMockAISService:
                 'DRAUGHT': round(random.uniform(5, 20), 1),
                 'DEST': random.choice(['MUMBAI', 'KANDLA', 'MANGALORE', 'COCHIN', 'GOA', 'DUBAI', 'SINGAPORE', '']),
                 'ETA': '',
-                'last_update': datetime.utcnow() - timedelta(seconds=random.randint(0, 300)),
+                'last_update': datetime.now(timezone.utc).replace(tzinfo=None) - timedelta(seconds=random.randint(0, 300)),
                 'turn_rate': random.uniform(-5, 5),  # degrees per update
             })
         return vessels
@@ -92,7 +92,7 @@ class RealisticMockAISService:
         """Update vessel positions with realistic movement."""
         for v in self.vessels:
             # Time since last update
-            dt = (datetime.utcnow() - v['last_update']).total_seconds()
+            dt = (datetime.now(timezone.utc).replace(tzinfo=None) - v['last_update']).total_seconds()
             dt = min(dt, 300) / 60.0  # Cap at 5 min, convert to minutes
 
             if v['NAVSTAT'] == 5:  # Moored
@@ -123,7 +123,7 @@ class RealisticMockAISService:
                 v['LONGITUDE'] = max(self.lon_min - 0.5, min(self.lon_max + 0.5, v['LONGITUDE']))
 
             v['HEADING'] = v['COG'] if v['SOG'] > 0.5 else v['HEADING']
-            v['last_update'] = datetime.utcnow()
+            v['last_update'] = datetime.now(timezone.utc).replace(tzinfo=None)
 
     def get_positions(
         self,
@@ -147,15 +147,15 @@ class RealisticMockAISService:
                 'LONGITUDE': round(v['LONGITUDE'], 6),
                 'SOG': round(v['SOG'], 1),
                 'COG': round(v['COG'], 1),
-                'HEADING': round(v['HEADING'], 0) if v['HEADING'] else None,
+                'HEADING': round(v['HEADING'], 0) if v['HEADING'] is not None else None,
                 'NAVSTAT': v['NAVSTAT'],
                 'TYPE': v['TYPE_CODE'],
                 'DRAUGHT': v['DRAUGHT'],
                 'DEST': v['DEST'],
                 'ETA': v['ETA'],
-                'TIMESTAMP': datetime.utcnow().isoformat() + 'Z',
+                'TIMESTAMP': datetime.now(timezone.utc).replace(tzinfo=None).isoformat() + 'Z',
             })
 
-        ts = datetime.utcnow().isoformat() + 'Z'
+        ts = datetime.now(timezone.utc).replace(tzinfo=None).isoformat() + 'Z'
         print(f"[RealisticMock] Generated {len(positions)} vessel positions at {ts}")
         return positions
