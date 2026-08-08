@@ -16,8 +16,9 @@ from pathlib import Path
 # --- env loading ---
 try:
     from dotenv import load_dotenv
+
     load_dotenv(Path(__file__).resolve().parent.parent / ".env")
-except Exception:
+except ImportError:
     pass
 
 # Bbox: South,West,North,East (lat, lon, lat, lon)
@@ -59,7 +60,7 @@ def _fetch_kpler() -> list[dict] | None:
             return positions
         _log("  Result: 0 vessels returned")
         return None
-    except Exception as e:
+    except Exception as e:  # noqa: BLE001 - probe reports, never crashes
         _log(f"  FAILED: {type(e).__name__}: {e}")
         return None
 
@@ -82,7 +83,7 @@ def _fetch_datadocked() -> list[dict] | None:
             return positions
         _log("  Result: 0 vessels returned")
         return None
-    except Exception as e:
+    except Exception as e:  # noqa: BLE001 - probe reports, never crashes
         _log(f"  FAILED: {type(e).__name__}: {e}")
         return None
 
@@ -130,9 +131,7 @@ def _print_sample(positions: list[dict]) -> None:
 def main() -> None:
     _log("=" * 64)
     _log("AIS Data Probe")
-    _log("BBox: S{} W{} N{} E{} -> lat[{},{}] lon[{},{}]".format(
-        LATMIN, LONMIN, LATMAX, LONMAX, LATMIN, LATMAX, LONMIN, LONMAX
-    ))
+    _log(f"BBox: S{LATMIN} W{LONMIN} N{LATMAX} E{LONMAX} -> lat[{LATMIN},{LATMAX}] lon[{LONMIN},{LONMAX}]")
     _log("=" * 64)
 
     t0 = time.time()
