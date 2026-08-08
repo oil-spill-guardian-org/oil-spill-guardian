@@ -20,8 +20,11 @@ class Settings(BaseSettings):
     )
 
     # External services (from .env).
-    aisstream_key: str = ""
-    ais_bbox: str = "17,68,23,76"  # West,South,East,North (Mumbai demo box)
+    kpler_api_key: str = ""
+    datadocked_api_key: str = ""
+    ais_bbox: str = "17,68,23,76"  # South,West,North,East (lat,lon,lat,lon) - Mumbai demo box
+    # NOTE: AISHub uses lat/lon order in bbox params (latmin, latmax, lonmin, lonmax).
+    ais_use_mock: bool = False  # Use mock data only when real APIs unavailable
     cdse_client_id: str = ""
     cdse_client_secret: str = ""
     imagery_recent_window_hours: int = 48
