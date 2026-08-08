@@ -98,6 +98,23 @@ gis/scenes/<scene_id>/measurement/*.tiff   # full-res VV/VH, only when S3 keys a
 `scene.json` is written for every scene the moment the pre-download job runs,
 so the demo can render footprints/previews offline with zero network.
 
+## Serve the cache to the browser
+
+The FastAPI backend (`backend/app/routers/scenes.py`) exposes the cache as a
+zero-network catalog the frontend scene-browser page consumes:
+
+```
+GET /api/scenes                        # list (+ footprint, files, pixel summary)
+GET /api/scenes/<id>                  # per-scene cached metadata
+GET /api/scenes/<id>/footprint       # GeoJSON footprint
+GET /api/scenes/<id>/preview.png     # thumbnail
+GET /api/scenes/<id>/stats           # rasterio-proven window statistics
+```
+
+Run the backend (`cd backend && uvicorn app.main:app --reload`) and the
+frontend (`cd frontend && npm install && npm run dev`, reaches it on
+`http://localhost:8000` by default; override with `VITE_API_BASE_URL`).
+
 ## Notes
 
 - CDSE retired the legacy `SENTINEL-1` collection id; the client tries the
