@@ -14,9 +14,9 @@ class Settings(BaseSettings):
     # Comma-separated list of allowed CORS origins (frontend).
     cors_origins: str = "http://localhost:5173"
 
-    # Async PostgreSQL URL.
+    # Async PostgreSQL URL (see docker-compose.yml postgres service).
     database_url: str = (
-        "postgresql+asyncpg://user:password@localhost:5432/oil_spill_guardian"
+        "postgresql+asyncpg://guardian:guardian@localhost:5432/guardian"
     )
 
     # External services (from .env).

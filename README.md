@@ -32,6 +32,21 @@ uvicorn app.main:app --reload
 
 OpenAPI docs at http://localhost:8000/docs.
 
+### Database (PostGIS)
+
+The system's single source of truth is a PostgreSQL + PostGIS database managed
+through SQLAlchemy 2.0. It exposes 7 tables (`vessels`, `ais_positions`,
+`anomalies`, `sar_scenes`, `spill_detections`, `alerts`, `app_settings`) with
+spatial indexes and a tunable key/value settings store.
+
+```bash
+docker compose up -d postgres            # start DB (mounts docker/postgres/01-init.sql)
+python scripts/create_tables.py          # idempotent: create all tables
+```
+
+See **[docs/DATABASE.md](docs/DATABASE.md)** for the full schema, file layout,
+and how to run/verify it.
+
 ### Tests
 
 ```bash

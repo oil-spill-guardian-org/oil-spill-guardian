@@ -15,6 +15,7 @@ python-multipart
 pytest
 pytest-asyncio
 anyio
+python-dotenv
 ruff
 black
 mypy
