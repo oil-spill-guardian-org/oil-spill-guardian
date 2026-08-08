@@ -3,13 +3,11 @@
 Uses Kpler REST API.
 Rate limit: 300 requests per minute.
 """
-import base64
 import time
 import urllib.request
 import urllib.parse
 import json
 from datetime import datetime, timezone
-from typing import List, Dict, Optional
 from ..config import settings
 
 

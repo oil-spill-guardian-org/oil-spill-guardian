@@ -5,7 +5,6 @@
 Reads CDSE_CLIENT_ID / CDSE_CLIENT_SECRET from .env.
 For info only, never committed with keys.
 """
-import json
 import os
 import sys
 from pathlib import Path
