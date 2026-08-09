@@ -23,7 +23,12 @@ class Settings(BaseSettings):
     kpler_api_key: str = ""
     datadocked_api_key: str = ""
     aishub_username: str = ""
+    # AISStream.io WebSocket live feed (primary live ship source).
+    aisstream_key: str = ""
     ais_bbox: str = "17,68,23,76"  # South,West,North,East (lat,lon,lat,lon) - Mumbai demo box
+    # REPLAY=1 -> the replay script (Task 7.1) owns the feed, so the ingestor
+    # and retention loop are NOT started on app boot.
+    replay: bool = False
     # NOTE: AISHub uses lat/lon order in bbox params (latmin, latmax, lonmin, lonmax).
     ais_use_mock: bool = False  # Use mock data only when real APIs unavailable
     cdse_client_id: str = ""

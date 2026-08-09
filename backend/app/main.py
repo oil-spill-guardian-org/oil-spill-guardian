@@ -3,6 +3,7 @@
 Run locally with:  uvicorn app.main:app --reload
 Docs at:           http://localhost:8000/docs
 """
+import asyncio
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
@@ -11,13 +12,26 @@ from fastapi.middleware.cors import CORSMiddleware
 from .config import settings
 from .db import create_all
 from .routers import health, scenes
+from .services.ais_ingestor import AisIngestor, retention_loop
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     # Best-effort table creation; DB is optional at boot time.
     await create_all()
+
+    # Live feed: upsert AIS messages while pruning history - concurrently.
+    # In replay mode (REPLAY=1) the Task 7.1 script owns the feed, so the
+    # ingestor and retention job are not started here.
+    tasks: list[asyncio.Task] = []
+    if not settings.replay:
+        ingestor = AisIngestor()
+        tasks.append(asyncio.create_task(ingestor.run(), name="ais-ingestor"))
+        tasks.append(asyncio.create_task(retention_loop(), name="ais-retention"))
     yield
+    for task in tasks:
+        task.cancel()
+    await asyncio.gather(*tasks, return_exceptions=True)
 
 
 app = FastAPI(title=settings.app_name, lifespan=lifespan)
