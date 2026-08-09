@@ -100,11 +100,11 @@ python scripts/probe_gibs.py
 
 All GIBS settings have sensible defaults and require no API keys.
 
-- `GIBS_TOKEN` — optional Earthdata Login token passed via `?token=`. Leave empty
-  for the default keyless access.
-- `GIBS_LAYERS` — comma-separated list of layer names in preference order.
-  Defaults to `MODIS_Terra_CorrectedReflectance_TrueColor,VIIRS_SNPP_CorrectedReflectance_TrueColor,VIIRS_NOAA20_CorrectedReflectance_TrueColor,MODIS_Aqua_CorrectedReflectance_TrueColor`.
-- `GIBS_ZOOM` — max tile-matrix level for the `250m` set. Defaults to `8`.
+| Env var | Default | Purpose |
+|---|---|---|
+| `GIBS_TOKEN` | *(empty)* | Optional Earthdata Login token passed via `?token=` |
+| `GIBS_LAYERS` | `MODIS_Terra_CorrectedReflectance_TrueColor,VIIRS_SNPP_CorrectedReflectance_TrueColor,VIIRS_NOAA20_CorrectedReflectance_TrueColor,MODIS_Aqua_CorrectedReflectance_TrueColor` | Layer preference order |
+| `GIBS_ZOOM` | `8` | Max tile-matrix level for the `250m` set |
 
 ## Design constraints
 
