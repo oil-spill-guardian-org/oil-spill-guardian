@@ -1,10 +1,12 @@
-# gis/ — Copernicus / Sentinel-1 client
+# gis/ — Copernicus / Sentinel-1 + NASA GIBS client
 
-Everything that talks to Copernicus Data Space Ecosystem (CDSE) lives here.
+Everything that talks to Copernicus Data Space Ecosystem (CDSE) **and** to NASA
+EOSDIS GIBS (the daily optical browse fallback) lives here.
 
 ```
 gis/
-  sentinel_client.py   # token helper, STAC search, scene model, cache helpers
+  sentinel_client.py   # CDSE: token helper, STAC search, scene model, cache helpers
+  gibs_client.py       # NASA GIBS: daily true-color browse tiles (freshness fallback)
   prefetch_demo.py     # background job: pre-cache GRD scenes for the demo
   scenes/              # local scene cache (git-ignored content, see index.json)
 ```
@@ -123,3 +125,52 @@ frontend (`cd frontend && npm install && npm run dev`, reaches it on
 - Avoid on-demand SAFE-bundle downloads (1-2 GB). Use the cache or the S3
   direct-read path above.
 - See `../docs/accounts.md` for who owns which credential.
+
+## GIBS daily optical browse (freshness fallback)
+
+**What / why.** EOSDIS GIBS (Global Imagery Browse Services) serves **free,
+global daily true-color browse imagery** with ~3 h latency. When CDSE has no
+recent Sentinel-1 pass for a region (its revisit over a point is sparse, and
+product latency is hours), GIBS still gives a picture that is at most ~3-5 h
+old. This is the app's *guarantee that there is always a recent image* for the
+Mumbai demo box.
+
+**Client** (`gis/gibs_client.py`, only needs `httpx` + optional `python-dotenv`):
+
+```python
+from gis.gibs_client import GIBSTileClient
+
+client = GIBSTileClient()
+info = client.latest_imagery(bbox=(68.0, 17.0, 76.0, 23.0))  # west,south,east,north
+print(info["date"], info["layer"], len(info["image_urls"]))   # tile list, ready to load
+```
+
+- `build_tile_url(base, layer, date, col, row, zoom, token=None)` builds a WMTS
+  tile URL in the exact GIBS template
+  (`.../{layer}/default/{DATE}/{Zoom}/{Row}/{Col}.jpg`).
+- `tile_for_lonlat(lon, lat, zoom)` / `tiles_for_bbox(bbox, zoom)` implement the
+  GIBS **EPSG:4326** grid (cols = `2*(zoom+1)`, square degree tiles).
+- `latest_available(lon, lat, when, layers, lookback_days, zoom)` probes recent
+  days (respecting the ~3 h browse latency) and returns the **newest** date/layer
+  whose tile exists over the point.
+- `latest_imagery(...)` returns a structured summary (`date`, `layer`,
+  `freshness_hours`, `bbox`, `tile_count`, `image_urls`, `best`) or `None`.
+
+**Config (`.env`, optional).** `GIBS_LAYERS` (comma-separated, order =
+preference), `GIBS_ZOOM` (default 9), `GIBS_LOOKBACK_DAYS` (default 7),
+`GIBS_TOKEN` (optional Earthdata Login token, appended as `?token=`).
+
+**Probe:**
+
+```bash
+python scripts/probe_gibs.py                        # seeded Mumbai demo box
+python scripts/probe_gibs.py --when 2024-01-15T05:00:00Z --lat 20 --lon 72
+```
+
+**Serve it:** the backend exposes `GET /api/imagery/current` (CDSE-first, GIBS
+fallback) and `GET /api/imagery/latest` (GIBS-only debug) — see
+`backend/app/services/imagery_resolver.py`.
+
+> GIBS browse tiles are **visual context only**, not analysis-grade. Oil-spill
+> detection stays on Sentinel-1 SAR via CDSE. **No key is required** for the
+> default corrected-reflectance layers.

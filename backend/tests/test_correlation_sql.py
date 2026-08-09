@@ -18,6 +18,18 @@ from datetime import datetime, timezone
 from pathlib import Path
 from uuid import uuid4
 
+import pytest
+
+HAVE_ASYNC_PG = False
+SKIP_DB = False  # set True to skip PostGIS integration tests
+
+# pytestmark = pytest.mark.skipif(SKIP_DB, reason="requires live PostGIS docker container")
+try:
+    import asyncpg  # noqa: F401
+    HAVE_ASYNC_PG = True
+except ImportError:
+    pass
+
 BACKEND_DIR = Path(__file__).resolve().parents[1]
 if str(BACKEND_DIR) not in sys.path:
     sys.path.insert(0, str(BACKEND_DIR))

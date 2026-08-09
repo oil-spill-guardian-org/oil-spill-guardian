@@ -11,7 +11,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from .config import settings
 from .db import create_all
-from .routers import health, scenes
+from .routers import health, imagery, scenes
 from .services.ais_ingestor import AisIngestor, retention_loop
 
 
@@ -46,6 +46,7 @@ app.add_middleware(
 )
 
 app.include_router(health.router)
+app.include_router(imagery.router)
 app.include_router(scenes.router)
 
 

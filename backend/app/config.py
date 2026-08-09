@@ -35,6 +35,17 @@ class Settings(BaseSettings):
     cdse_client_secret: str = ""
     imagery_recent_window_hours: int = 48
 
+    # EOSDIS / NASA GIBS daily optical browse fallback (free, keyless defaults).
+    gibs_layers: str = (
+        "MODIS_Terra_CorrectedReflectance_TrueColor,"
+        "VIIRS_SNPP_CorrectedReflectance_TrueColor,"
+        "VIIRS_NOAA20_CorrectedReflectance_TrueColor,"
+        "MODIS_Aqua_CorrectedReflectance_TrueColor"
+    )
+    gibs_zoom: int = 9
+    gibs_lookback_days: int = 7
+    gibs_token: str = ""  # optional Earthdata Login token (appended as ?token=)
+
     @property
     def cors_origin_list(self) -> list[str]:
         return [o.strip() for o in self.cors_origins.split(",") if o.strip()]

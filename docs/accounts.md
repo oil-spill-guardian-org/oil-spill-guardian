@@ -31,6 +31,15 @@ If credentials break, everything downstream fails.
 - Catalog: `https://stac.dataspace.copernicus.eu/v1/`
 - **Collection used by the probe:** `sentinel-2-l2a`
 
+### 4. NASA EOSDIS GIBS — daily optical browse (freshness fallback)
+- **Login/create:** none required for the default corrected-reflectance layers.
+- **Service:** WMTS browse tiles at `https://gibs.earthdata.nasa.gov/wmts/epsg4326/best/…`
+- **Env keys:** `GIBS_LAYERS` / `GIBS_ZOOM` / `GIBS_LOOKBACK_DAYS` (optional);
+  `GIBS_TOKEN` only if you later use an auth-gated Earthdata Login layer.
+- **Owner:** free public service — no account/team owner needed.
+- Used as the *always-recent* optical fallback when CDSE has no fresh Sentinel-1
+  pass (daily coverage, ~3 h latency). See `gis/gibs_client.py`.
+
 ## Verify a new developer's setup
 ```bash
 # AISStream

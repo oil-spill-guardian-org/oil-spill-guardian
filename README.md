@@ -7,7 +7,8 @@ Monorepo for the Oil Spill Guardian application.
 - `frontend/` — React + TypeScript (Vite) single-page application
 - `backend/` — FastAPI service (uvicorn entry point: `app.main:app`)
 - `ai/` — AI model artifacts (git-ignored contents under `ai/models/`)
-- `gis/` — **Sentinel-1 / Copernicus client** (auth, scene search, local scene cache)
+- `gis/` — **Sentinel-1 / Copernicus client + NASA GIBS daily-browse fallback**
+  (auth, scene search, local scene cache, true-color tiles)
 - `scripts/` — probe & verification scripts (CDSE, AIS, cache)
 
 ## Sentinel-1 Copernicus client (auth + search + local cache)
@@ -27,6 +28,8 @@ in `gis/`:
   threaded and integrity-checked (corrupt/same-size files are re-fetched).
 - `scripts/probe_sentinel.py` — live acceptance probe (token refresh, STAC
   search for a seeded coordinate, cache listing).
+- `scripts/probe_gibs.py` — live acceptance probe for the **NASA GIBS** daily
+  true-color browse fallback (newest-tile discovery + tile fetch).
 - `scripts/verify_cache.py` — offline verification that every cached TIFF
   opens with `rasterio` and yields finite pixels.
 
@@ -85,6 +88,29 @@ python -m pytest gis/tests backend/tests
 
 > `gis/scenes/*` and all downloaded data are git-ignored — a fresh clone must
 > re-run step 2 to populate the cache.
+
+### GIBS daily optical browse (freshness fallback, task 3.6)
+
+When CDSE has **no recent Sentinel-1 pass** for the demo area, the app falls
+back to NASA EOSDIS **GIBS** daily true-color browse imagery — free, global,
+~3 h latency, covering Mumbai daily. `gis/gibs_client.py` (+ `backend/app/routers/imagery.py`)
+expose a CDSE-first / GIBS-fallback picture:
+
+```bash
+# live probe (no key needed for default layers)
+python scripts/probe_gibs.py
+
+# API: best-available imagery for the demo box, then GIBS-only debug
+curl http://localhost:8000/api/imagery/current
+curl http://localhost:8000/api/imagery/latest
+```
+
+- Acceptance: `python scripts/probe_gibs.py` fetches a real `image/jpeg` tile
+  over Mumbai and prints the newest browse date; `/api/imagery/current` returns
+  `source: "cdse"` when a fresh scene exists, `source: "gibs"` otherwise, and
+  `available: false` (never 500) when every source fails.
+- Config: `GIBS_LAYERS` / `GIBS_ZOOM` / `GIBS_LOOKBACK_DAYS` / `GIBS_TOKEN`
+  (token optional). See [gis/README.md](gis/README.md).
 
 ## Getting started
 
