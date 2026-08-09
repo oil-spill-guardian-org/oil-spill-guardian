@@ -138,3 +138,58 @@ After starting the app against a live PostGIS (plus a real or mock key):
 cd backend
 python -m pytest tests/test_ais_ingestor.py -v
 ```
+
+---
+
+# Vessel Anomaly Engine — Task 2.2
+
+The **brains** of anomaly detection: four explainable rules that flag
+suspicious ship behaviour, backed by unit-tested pure detectors.
+
+## The four rules
+
+| Rule | Fires when | Severity |
+|---|---|---|
+| `sudden_stop` | a moving vessel drops below `stop_speed_kn` (1.0 kn) in open water | high |
+| `speed_drop` | > `speed_drop_fraction` (50%) deceleration within 5 min from > 5 kn | medium |
+| `heading_change` | > 45° turn in 2 min while steaming faster than 8 kn | low |
+| `gone_dark` | AIS gap > 30 min, then reappears > 10 km from the dead-reckoned projection | high |
+
+Rules are pure functions (`check_sudden_stop`, `check_speed_drop`,
+`check_heading_change`, `check_gone_dark` in `anomaly_detector.py`) fed with
+synthetic position series by `tests/test_anomaly_rules.py`.
+
+## Thresholds (tunable, three bands)
+
+Default -> `ANOMALY_RULES` dict, overridable by `ANOMALY_<KEY>` env vars and
+re-tunable at runtime through the `app_settings` store (Task 5.1 settings page).
+
+## run_pass() — no reprocessing, no duplicates
+
+`AnomalyDetector.run_pass()` analyses the last 30 minutes of `ais_positions`
+and only looks at positions newer than each vessel's persisted **watermark**
+(last processed `ais_positions.id`, stored in `app_settings`). Sustained events
+(a ship that stays stopped) fire once thanks to per-vessel rule state, and a
+DB-side cooldown suppresses repeats of the same open anomaly.
+
+- `GET /api/anomalies/run` — manual pass (debug/demo), idempotent
+- `GET /api/anomalies` — recent anomalies
+- Background pass every 60 s via `anomaly_loop()` (wired in `app/main.py`)
+
+Anomalies are stored with `type`, `severity` (low/medium/high), the triggering
+`ais_pos_id`, spatial `geom`, and `processed=false`.
+
+## Files
+
+| File | Purpose |
+| --- | --- |
+| `app/services/anomaly_detector.py` | Rules, thresholds, `run_pass()`, background loop |
+| `app/repositories/anomaly_repo.py` | Position windows, watermarks, rule state, anomaly writes |
+| `app/schemas/anomaly.py` | Threshold/run-report schemas |
+| `app/routers/anomalies.py` | `/api/anomalies/run` + listing |
+| `tests/test_anomaly_rules.py` | 15 synthetic-series tests (trigger + false-positive guards) |
+
+```bash
+cd backend
+python -m pytest tests/test_anomaly_rules.py -v
+```

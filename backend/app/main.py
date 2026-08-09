@@ -11,8 +11,9 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from .config import settings
 from .db import create_all
-from .routers import health, imagery, scenes
+from .routers import anomalies, health, imagery, scenes
 from .services.ais_ingestor import AisIngestor, retention_loop
+from .services.anomaly_detector import anomaly_loop
 
 
 @asynccontextmanager
@@ -28,6 +29,9 @@ async def lifespan(app: FastAPI):
         ingestor = AisIngestor()
         tasks.append(asyncio.create_task(ingestor.run(), name="ais-ingestor"))
         tasks.append(asyncio.create_task(retention_loop(), name="ais-retention"))
+    # Anomaly engine: scan the last 30 min of positions every 60s. Kept running
+    # even in replay mode so the demo shows live detections.
+    tasks.append(asyncio.create_task(anomaly_loop(), name="anomaly-detector"))
     yield
     for task in tasks:
         task.cancel()
@@ -48,6 +52,7 @@ app.add_middleware(
 app.include_router(health.router)
 app.include_router(imagery.router)
 app.include_router(scenes.router)
+app.include_router(anomalies.router)
 
 
 @app.get("/")
