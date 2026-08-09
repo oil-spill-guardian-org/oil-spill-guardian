@@ -1,4 +1,11 @@
-"""Copernicus/Sentinel-1 integration package (GIS layer)."""
+"""Copernicus/Sentinel-1 + NASA GIBS integration package (GIS layer)."""
+from .gibs_client import (
+    GIBSTileClient,
+    GibsSettings,
+    build_tile_url,
+    tile_for_lonlat,
+    tiles_for_bbox,
+)
 from .sentinel_client import (
     CdseSettings,
     CdseToken,
@@ -19,4 +26,9 @@ __all__ = [
     "SentinelClient",
     "TokenError",
     "scenes_dir",
+    "GIBSTileClient",
+    "GibsSettings",
+    "build_tile_url",
+    "tile_for_lonlat",
+    "tiles_for_bbox",
 ]
