@@ -26,6 +26,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 CORRELATION_RADIUS_M = 5000
 # Default SAR temporal lookback window (hours), overridable via env.
 DEFAULT_SAR_LOOKBACK_HOURS = 72
+# Spatial radius (metres) used when resolving the SAR scene that "covers" an
+# anomaly: we only consider scenes whose footprint is within 50 km.
+SCENE_RADIUS_M = 50000
 
 
 def sar_lookback_hours() -> int:
@@ -112,3 +115,64 @@ async def correlate_anomaly(
         },
     )
     return [dict(row._mapping) for row in result]
+
+
+# --- closest SAR scene resolution (Task 4.1 fusion step) -----------------------
+#
+# Before segmenting (Tasks 3.2/3.3) and correlating, the fusion step must know
+# *which* SAR acquisition to analyse. A scene is eligible when:
+#   * its footprint is within ``SCENE_RADIUS_M`` (50 km) of the anomaly's
+#     location -- ``ST_DWithin`` on the footprint polygon, and
+#   * the anomaly was detected within the SAR lookback window of the scene's
+#     acquisition time (``sar_scenes.sensed_at``).
+# The nearest such scene wins (``ORDER BY distance_m ASC``).
+CLOSEST_SCENE_SQL = text(
+    """
+    SELECT
+        sc.id                     AS id,
+        sc.scene_id               AS scene_id,
+        sc.platform               AS platform,
+        sc.sensor                 AS sensor,
+        sc.sensed_at              AS sensed_at,
+        ST_Distance(a.geom::geography, sc.footprint::geography) AS distance_m
+    FROM anomalies a
+    JOIN sar_scenes sc
+        ON ST_DWithin(a.geom::geography, sc.footprint::geography, :scene_radius_m)
+    WHERE a.id = :anomaly_id
+      AND a.detected_at
+          BETWEEN sc.sensed_at - interval '1 hour' * :lookback_hours
+              AND sc.sensed_at + interval '1 hour' * :lookback_hours
+    ORDER BY distance_m ASC
+    LIMIT 1
+    """
+)
+
+
+async def find_closest_sar_scene(
+    session: AsyncSession,
+    anomaly_id: int,
+    *,
+    lookback_hours: int | None = None,
+    scene_radius_m: int | None = None,
+) -> dict[str, Any] | None:
+    """Resolve the closest eligible SAR scene for ``anomaly_id``.
+
+    Returns a dict describing the scene (``id``, ``scene_id``, ``platform``,
+    ``sensor``, ``sensed_at``, ``distance_m``) or ``None`` when no scene covers
+    the anomaly within ``scene_radius_m`` metres and the SAR lookback window.
+    """
+    if lookback_hours is None:
+        lookback_hours = sar_lookback_hours()
+    if scene_radius_m is None:
+        scene_radius_m = SCENE_RADIUS_M
+
+    result = await session.execute(
+        CLOSEST_SCENE_SQL,
+        {
+            "anomaly_id": anomaly_id,
+            "lookback_hours": lookback_hours,
+            "scene_radius_m": scene_radius_m,
+        },
+    )
+    row = result.first()
+    return dict(row._mapping) if row is not None else None

@@ -6,6 +6,7 @@
 """
 from __future__ import annotations
 
+from dataclasses import asdict
 from typing import Annotated
 
 from fastapi import APIRouter, Depends
@@ -15,6 +16,7 @@ from ..db.session import get_db
 from ..repositories.anomaly_repo import AnomalyRepo
 from ..schemas.anomaly import AnomalyOut, AnomalyRunReport
 from ..services.anomaly_detector import AnomalyDetector
+from ..services.correlation import process_unprocessed_anomalies
 
 router = APIRouter(prefix="/api/anomalies", tags=["anomalies"])
 
@@ -40,6 +42,17 @@ async def run_anomaly_pass(db: DbSession) -> AnomalyRunReport:
     """Manually trigger one detection pass over the last 30 minutes."""
     report = await AnomalyDetector(session=db).run_pass()
     return AnomalyRunReport.model_validate(report)
+
+
+@router.get("/fuse")
+async def run_fusion_pass(db: DbSession) -> list[dict]:
+    """Manually trigger one FUSION pass over unprocessed anomalies (Task 4.1).
+
+    Idempotent: only ``anomalies.processed=false`` rows are picked up and every
+    handled anomaly is flipped to true, so overlapping runs are safe.
+    """
+    outcomes = await process_unprocessed_anomalies(db)
+    return [asdict(outcome) for outcome in outcomes]
 
 
 @router.get("", response_model=list[AnomalyOut])
