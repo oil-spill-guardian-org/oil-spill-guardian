@@ -2,6 +2,108 @@
 @tailwind components;
 @tailwind utilities;
 
-body {
-  margin: 0;
+@layer base {
+  :root {
+    color-scheme: dark;
+    --navy-950: #020617;
+    --navy-900: #0f172a;
+    --navy-800: #1e293b;
+    --amber-400: #fbbf24;
+    --red-500: #ef4444;
+    --teal-500: #14b8a6;
+    --cyan-400: #22d3ee;
+  }
+
+  html {
+    @apply bg-navy-950 text-slate-300 antialiased;
+  }
+
+  body {
+    @apply m-0 min-h-screen bg-navy-950 font-sans text-slate-300;
+  }
+
+  #root {
+    @apply min-h-screen;
+  }
+
+  h1,
+  h2,
+  h3,
+  h4,
+  h5,
+  h6 {
+    @apply font-sans font-semibold text-slate-100;
+  }
+
+  /* All numbers / KPIs use the self-hosted JetBrains Mono stack */
+  .kpi-value,
+  .tabular-nums,
+  code,
+  pre,
+  .font-mono {
+    font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+  }
+}
+
+@layer components {
+  /* ---- Panel: the base surface for every card / widget ---- */
+  .panel {
+    @apply rounded-xl border border-slate-800 bg-navy-900/80 shadow-panel backdrop-blur-sm;
+  }
+
+  .panel-header {
+    @apply flex items-center justify-between gap-3 border-b border-slate-800 px-5 py-4;
+  }
+
+  .panel-title {
+    @apply text-sm font-semibold uppercase tracking-wider text-slate-400;
+  }
+
+  .panel-body {
+    @apply p-5;
+  }
+
+  /* ---- Badge: status / severity pill ---- */
+  .badge {
+    @apply inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs font-medium;
+  }
+
+  .badge-dot {
+    @apply inline-block h-1.5 w-1.5 rounded-full bg-current;
+  }
+
+  /* ---- KPI card: number-forward metric tile ---- */
+  .kpi-card {
+    @apply panel flex flex-col gap-2 p-5 transition-shadow duration-200 hover:shadow-panel-hover;
+  }
+
+  .kpi-label {
+    @apply text-xs font-medium uppercase tracking-wider text-slate-500;
+  }
+
+  .kpi-value {
+    @apply text-2xl font-semibold tabular-nums text-slate-100;
+  }
+
+  .kpi-delta {
+    @apply inline-flex items-center gap-1 text-xs font-medium;
+  }
+
+  /* ---- Severity tokens (locked palette) ---- */
+  .severity-low {
+    @apply border-teal-500/30 bg-teal-500/10 text-teal-500;
+  }
+
+  .severity-med {
+    @apply border-amber-400/30 bg-amber-400/10 text-amber-400;
+  }
+
+  .severity-high {
+    @apply border-red-500/30 bg-red-500/10 text-red-500;
+  }
+
+  /* ---- Map / overlay helpers ---- */
+  .map-overlay-pill {
+    @apply inline-flex items-center gap-1.5 rounded-md border border-slate-700 bg-navy-900/90 px-2 py-1 text-xs font-medium text-slate-300 shadow-panel;
+  }
 }
