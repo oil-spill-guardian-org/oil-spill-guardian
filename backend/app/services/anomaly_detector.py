@@ -441,6 +441,8 @@ class AnomalyDetector:
         detected: list[dict[str, Any]] = []
         suppressed = 0
         positions_processed = 0
+        # Live events to push to every dashboard once this pass commits.
+        live_events: list[dict[str, Any]] = []
         for mmsi, series in grouped.items():
             key = str(mmsi)
             watermark = int(marks.get(key, 0) or 0)
@@ -460,6 +462,19 @@ class AnomalyDetector:
                     suppressed += 1
                     continue
                 anomaly = await repo.create_anomaly(hit)
+                live_events.append(
+                    {
+                        "id": anomaly.id,
+                        "mmsi": hit.vessel_id,
+                        "anomaly_type": hit.type,
+                        "severity": hit.severity,
+                        "description": hit.description,
+                        "lat": hit.lat,
+                        "lon": hit.lon,
+                        "detected_at": hit.detected_at.isoformat(),
+                        "status": anomaly.status,
+                    }
+                )
                 detected.append(
                     {
                         "id": anomaly.id,
@@ -482,6 +497,14 @@ class AnomalyDetector:
         await repo.set_watermarks(marks)
         await repo.set_rule_state(prior_state)
         await session.commit()
+
+        # Task 6.1 live push: emit one {event:'anomaly'} per new detection to
+        # every connected dashboard so the operator sees it within ~1s. Lazy
+        # import keeps the engine decoupled from the WS router at import time.
+        if live_events:
+            from ..routers.ws import publish_anomaly
+
+            await asyncio.gather(*(publish_anomaly(event) for event in live_events))
 
         return {
             "vessels_scanned": len(grouped),
