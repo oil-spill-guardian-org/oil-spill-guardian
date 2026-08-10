@@ -2,115 +2,108 @@
 @tailwind components;
 @tailwind utilities;
 
-:root {
-  --text: #6b6375;
-
-  --text-h: #08060d;
-  --bg: #fff;
-  --border: #e5e4e7;
-  --code-bg: #f4f3ec;
-  --accent: #aa3bff;
-  --accent-bg: rgba(170, 59, 255, 0.1);
-  --accent-border: rgba(170, 59, 255, 0.5);
-  --social-bg: rgba(244, 243, 236, 0.5);
-  --shadow:
-    rgba(0, 0, 0, 0.1) 0 10px 15px -3px, rgba(0, 0, 0, 0.05) 0 4px 6px -2px;
-
-  --sans: system-ui, 'Segoe UI', Roboto, sans-serif;
-  --heading: system-ui, 'Segoe UI', Roboto, sans-serif;
-  --mono: ui-monospace, Consolas, monospace;
-
-  font: 18px/145% var(--sans);
-  letter-spacing: 0.18px;
-  color-scheme: light dark;
-  color: var(--text);
-  background: var(--bg);
-  font-synthesis: none;
-  text-rendering: optimizeLegibility;
-  -webkit-font-smoothing: antialiased;
-  -moz-osx-font-smoothing: grayscale;
-
-  @media (max-width: 1024px) {
-    font-size: 16px;
-  }
-}
-
-@media (prefers-color-scheme: dark) {
+@layer base {
   :root {
-    --text: #9ca3af;
-    --text-h: #f3f4f6;
-    --bg: #16171d;
-    --border: #2e303a;
-    --code-bg: #1f2028;
-    --accent: #c084fc;
-    --accent-bg: rgba(192, 132, 252, 0.15);
-    --accent-border: rgba(192, 132, 252, 0.5);
-    --social-bg: rgba(47, 48, 58, 0.5);
-    --shadow:
-      rgba(0, 0, 0, 0.4) 0 10px 15px -3px, rgba(0, 0, 0, 0.25) 0 4px 6px -2px;
+    color-scheme: dark;
+    --navy-950: #020617;
+    --navy-900: #0f172a;
+    --navy-800: #1e293b;
+    --amber-400: #fbbf24;
+    --red-500: #ef4444;
+    --teal-500: #14b8a6;
+    --cyan-400: #22d3ee;
   }
 
-  #social .button-icon {
-    filter: invert(1) brightness(2);
+  html {
+    @apply bg-navy-950 text-slate-300 antialiased;
+  }
+
+  body {
+    @apply m-0 min-h-screen bg-navy-950 font-sans text-slate-300;
+  }
+
+  #root {
+    @apply min-h-screen;
+  }
+
+  h1,
+  h2,
+  h3,
+  h4,
+  h5,
+  h6 {
+    @apply font-sans font-semibold text-slate-100;
+  }
+
+  /* All numbers / KPIs use the self-hosted JetBrains Mono stack */
+  .kpi-value,
+  .tabular-nums,
+  code,
+  pre,
+  .font-mono {
+    font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
   }
 }
 
-#root {
-  width: 1126px;
-  max-width: 100%;
-  margin: 0 auto;
-  text-align: center;
-  border-inline: 1px solid var(--border);
-  min-height: 100svh;
-  display: flex;
-  flex-direction: column;
-  box-sizing: border-box;
-}
-
-body {
-  margin: 0;
-}
-
-h1,
-h2 {
-  font-family: var(--heading);
-  font-weight: 500;
-  color: var(--text-h);
-}
-
-h1 {
-  font-size: 56px;
-  letter-spacing: -1.68px;
-  margin: 32px 0;
-  @media (max-width: 1024px) {
-    font-size: 36px;
-    margin: 20px 0;
+@layer components {
+  /* ---- Panel: the base surface for every card / widget ---- */
+  .panel {
+    @apply rounded-xl border border-slate-800 bg-navy-900/80 shadow-panel backdrop-blur-sm;
   }
-}
-h2 {
-  font-size: 24px;
-  line-height: 118%;
-  letter-spacing: -0.24px;
-  margin: 0 0 8px;
-  @media (max-width: 1024px) {
-    font-size: 20px;
+
+  .panel-header {
+    @apply flex items-center justify-between gap-3 border-b border-slate-800 px-5 py-4;
   }
-}
-p {
-  margin: 0;
-}
 
-code,
-.counter {
-  font-family: var(--mono);
-  display: inline-flex;
-  border-radius: 4px;
-  color: var(--text-h);
-}
+  .panel-title {
+    @apply text-sm font-semibold uppercase tracking-wider text-slate-400;
+  }
 
-code {
-  font-size: 15px;
-  line-height: 135%;
-  padding: 4px 8px;
-  background: var(--code-bg);
+  .panel-body {
+    @apply p-5;
+  }
+
+  /* ---- Badge: status / severity pill ---- */
+  .badge {
+    @apply inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs font-medium;
+  }
+
+  .badge-dot {
+    @apply inline-block h-1.5 w-1.5 rounded-full bg-current;
+  }
+
+  /* ---- KPI card: number-forward metric tile ---- */
+  .kpi-card {
+    @apply panel flex flex-col gap-2 p-5 transition-shadow duration-200 hover:shadow-panel-hover;
+  }
+
+  .kpi-label {
+    @apply text-xs font-medium uppercase tracking-wider text-slate-500;
+  }
+
+  .kpi-value {
+    @apply text-2xl font-semibold tabular-nums text-slate-100;
+  }
+
+  .kpi-delta {
+    @apply inline-flex items-center gap-1 text-xs font-medium;
+  }
+
+  /* ---- Severity tokens (locked palette) ---- */
+  .severity-low {
+    @apply border-teal-500/30 bg-teal-500/10 text-teal-500;
+  }
+
+  .severity-med {
+    @apply border-amber-400/30 bg-amber-400/10 text-amber-400;
+  }
+
+  .severity-high {
+    @apply border-red-500/30 bg-red-500/10 text-red-500;
+  }
+
+  /* ---- Map / overlay helpers ---- */
+  .map-overlay-pill {
+    @apply inline-flex items-center gap-1.5 rounded-md border border-slate-700 bg-navy-900/90 px-2 py-1 text-xs font-medium text-slate-300 shadow-panel;
+  }
 }
