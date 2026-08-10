@@ -27,6 +27,10 @@ class Anomaly(Base):
     vessel_id: Mapped[int | None] = mapped_column(
         BigInteger, ForeignKey("vessels.mmsi")
     )
+    # The exact AIS position report that triggered this anomaly.
+    ais_pos_id: Mapped[int | None] = mapped_column(
+        BigInteger, ForeignKey("ais_positions.id")
+    )
     type: Mapped[str] = mapped_column(String(64), nullable=False)
     severity: Mapped[str | None] = mapped_column(String(16))  # low/medium/high/critical
     description: Mapped[str | None] = mapped_column(Text)
@@ -47,6 +51,7 @@ class Anomaly(Base):
     __table_args__ = (
         Index("ix_anomalies_geom", "geom", postgresql_using="gist"),
         Index("ix_anomalies_vessel_id", "vessel_id"),
+        Index("ix_anomalies_ais_pos_id", "ais_pos_id"),
         Index("ix_anomalies_detected_at", "detected_at"),
         Index("ix_anomalies_processed", "processed"),
     )

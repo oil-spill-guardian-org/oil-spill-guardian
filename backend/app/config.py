@@ -23,12 +23,28 @@ class Settings(BaseSettings):
     kpler_api_key: str = ""
     datadocked_api_key: str = ""
     aishub_username: str = ""
+    # AISStream.io WebSocket live feed (primary live ship source).
+    aisstream_key: str = ""
     ais_bbox: str = "17,68,23,76"  # South,West,North,East (lat,lon,lat,lon) - Mumbai demo box
+    # REPLAY=1 -> the replay script (Task 7.1) owns the feed, so the ingestor
+    # and retention loop are NOT started on app boot.
+    replay: bool = False
     # NOTE: AISHub uses lat/lon order in bbox params (latmin, latmax, lonmin, lonmax).
     ais_use_mock: bool = False  # Use mock data only when real APIs unavailable
     cdse_client_id: str = ""
     cdse_client_secret: str = ""
     imagery_recent_window_hours: int = 48
+
+    # EOSDIS / NASA GIBS daily optical browse fallback (free, keyless defaults).
+    gibs_layers: str = (
+        "MODIS_Terra_CorrectedReflectance_TrueColor,"
+        "VIIRS_SNPP_CorrectedReflectance_TrueColor,"
+        "VIIRS_NOAA20_CorrectedReflectance_TrueColor,"
+        "MODIS_Aqua_CorrectedReflectance_TrueColor"
+    )
+    gibs_zoom: int = 9
+    gibs_lookback_days: int = 7
+    gibs_token: str = ""  # optional Earthdata Login token (appended as ?token=)
 
     @property
     def cors_origin_list(self) -> list[str]:

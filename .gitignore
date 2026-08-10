@@ -20,6 +20,11 @@ ai/models/*
 dist/
 build/
 
+# GIS scene cache (heavily downloaded data, must not be committed)
+gis/scenes/*
+!gis/scenes/.gitkeep
+gis/scenes/**/measurement/
+
 # Logs
 *.log
 npm-debug.log*
