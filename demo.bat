@@ -56,8 +56,10 @@ echo.
 echo Next steps:
 echo   1. Open http://localhost:5173 in your browser (frontend dev server)
 echo      or serve the built frontend:  cd frontend ^&^& npm run preview
-echo   2. In another terminal, run:  python scripts/replay_ais.py --speed 10
-echo   3. Watch the anomaly fire at ~75s, SAR fuse, and alert toast appear.
+echo   2. In another terminal, run a curated scenario replay:
+echo      python scripts/replay_ais.py --scenario B --speed 24
+echo      (B = gone_dark; or A = sudden_stop, C = heading_change)
+echo   3. Watch the anomaly fire, SAR fuse, and an alert toast appear.
 echo.
 echo Press Ctrl+C to stop the backend when done.
 echo.
