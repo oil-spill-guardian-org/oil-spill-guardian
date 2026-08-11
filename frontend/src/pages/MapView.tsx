@@ -1,6 +1,8 @@
-import { MapContainer, TileLayer } from 'react-leaflet'
+import { MapContainer, Marker, Popup, TileLayer } from 'react-leaflet'
 import 'leaflet/dist/leaflet.css'
 import PagePlaceholder from '../components/PagePlaceholder'
+import { markerDivIcon } from '../lib/leafletIcons'
+import type { MarkerKind } from '../lib/leafletIcons'
 import {
   MAP_TILE_URL,
   MAP_TILE_ATTRIBUTION,
@@ -9,6 +11,53 @@ import {
   MAP_DEFAULT_CENTER,
   MAP_DEFAULT_ZOOM,
 } from '../lib/mapTiles'
+
+interface OpsMarker {
+  id: string
+  kind: MarkerKind
+  pos: [number, number]
+  title: string
+}
+
+// Task 9.2: markers placed on the branded palette SVG icons (Task 6.3 overlay).
+const OPERATIONAL_MARKERS: OpsMarker[] = [
+  {
+    id: 'spill-1',
+    kind: 'oil-slick',
+    pos: [4.6, -1.66],
+    title: 'Spill-like anomaly (S1 VV/VH) — severity high',
+  },
+  {
+    id: 'alert-7',
+    kind: 'alert',
+    pos: [4.615, -1.63],
+    title: 'Alert #7 — Spill-like anomaly, confidence 0.93',
+  },
+  {
+    id: 'tanker-1',
+    kind: 'tanker',
+    pos: [4.52, -1.56],
+    title: 'Tanker MT Oceanus — AIS live (MMSI 636019412)',
+  },
+  {
+    id: 'vessel-1',
+    kind: 'vessel',
+    pos: [4.4, -1.42],
+    title: 'Fishing vessel MFV Delta Star (MMSI 667001203)',
+  },
+  {
+    id: 'radar-1',
+    kind: 'radar',
+    pos: [4.3, -1.74],
+    title: 'Coastal radar / RCC watch station',
+  },
+  {
+    id: 'anchor-1',
+    kind: 'anchor',
+    pos: [4.98, -1.3],
+    title: 'Roadstead anchorage',
+  },
+]
 
 function MapView() {
   return (
@@ -43,6 +92,11 @@ function MapView() {
                 subdomains={MAP_TILE_SUBDOMAINS}
                 maxZoom={MAP_TILE_MAX_ZOOM}
               />
+              {OPERATIONAL_MARKERS.map((m) => (
+                <Marker key={m.id} position={m.pos} icon={markerDivIcon({ kind: m.kind })}>
+                  <Popup>{m.title}</Popup>
+                </Marker>
+              ))}
             </MapContainer>
           </div>
           <div className="flex flex-wrap items-center gap-2 border-t border-slate-800 px-5 py-4">

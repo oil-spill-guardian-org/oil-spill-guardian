@@ -70,9 +70,12 @@ function Navbar() {
       <div className="mx-auto flex h-16 max-w-[1600px] items-center justify-between gap-4 px-4 sm:px-6">
         {/* Brand */}
         <NavLink to="/" className="flex shrink-0 items-center gap-3">
-          <div className="grid h-9 w-9 place-content-center rounded-lg border border-teal-500/40 bg-teal-500/10">
-            <span className="font-mono text-sm font-bold text-teal-500">OSG</span>
-          </div>
+          <img
+            src="/logo.svg"
+            alt="Oil Spill Guardian — radar sweep over a water drop"
+            className="h-9 w-9 shrink-0 rounded-lg"
+            draggable={false}
+          />
           <div className="hidden sm:block">
             <p className="text-sm font-semibold text-slate-100">Oil Spill Guardian</p>
             <p className="text-xs text-slate-500">Command &amp; Control</p>
