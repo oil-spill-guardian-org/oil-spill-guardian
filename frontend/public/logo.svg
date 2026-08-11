@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" fill="none">
+  <!-- Rounded navy tile (design-system navy-900) -->
+  <rect width="48" height="48" rx="11" fill="#0f172a" stroke="#1e293b" stroke-width="1"/>
+  <!-- Radar sweep beam (amber-400 #fbbf24) -->
+  <path d="M24 26 L28.4 9.58 A17 17 0 0 1 40.42 21.6 Z" fill="#fbbf24" opacity="0.9"/>
+  <!-- Sweep leading edge (cyan-400 #22d3ee) -->
+  <line x1="24" y1="26" x2="40.42" y2="21.6" stroke="#22d3ee" stroke-width="1.4" stroke-linecap="round"/>
+  <!-- Ping contact (red-500 #ef4444) -->
+  <circle cx="40.42" cy="21.6" r="2.2" fill="#ef4444"/>
+  <!-- Water / oil drop (teal-500 #14b8a6) -->
+  <path d="M24 14 C24 14 18 20 18 25 C18 28.5 20.7 31.4 24 31.4 C27.3 31.4 30 28.5 30 25 C30 20 24 14 24 14 Z" fill="#14b8a6"/>
+  <!-- Drop gloss (soft highlight) -->
+  <path d="M20.6 25.6 C20.6 27.6 22.1 29 23.8 29" stroke="#7ff3e8" stroke-width="1.1" stroke-linecap="round" opacity="0.6"/>
+</svg>
