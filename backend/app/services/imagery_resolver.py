@@ -23,7 +23,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
-BACKEND = Path(__file__).resolve().parents[1]
+BACKEND = Path(__file__).resolve().parents[2]
 REPO_ROOT = BACKEND.parent
 for _p in (str(BACKEND), str(REPO_ROOT)):
     if _p not in sys.path:
