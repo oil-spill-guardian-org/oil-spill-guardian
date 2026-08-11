@@ -111,6 +111,26 @@ curl http://localhost:8000/api/imagery/latest
   `available: false` (never 500) when every source fails.
 - Config: `GIBS_LAYERS` / `GIBS_ZOOM` / `GIBS_LOOKBACK_DAYS` / `GIBS_TOKEN`
   (token optional). See [gis/README.md](gis/README.md).
+### EUMETSAT coarse conditions backdrop (task 3.7)
+
+A new **coarse (~2–4 km) quasi-live conditions layer** refreshed every 15 min
+over the Indian Ocean via the EUMETSAT Data Store acts as the *always-fresh
+backdrop* on the operations map:
+
+```bash
+# 1. API: latest conditions for the demo box
+curl http://localhost:8000/api/eumetsat/conditions
+
+# 2. Live probe
+python scripts/probe_eumetsat.py
+```
+
+- Acceptance: `/api/eumetsat/conditions` returns `available: true` with an
+  `image_url` when `EUMETSAT_API_KEY` is set, and `available: false`
+  (never 500) when it is missing or the request fails.
+- Config: `EUMETSAT_API_KEY` / `EUMETSAT_COLLECTION_ID` in `.env`.
+  Free registration at https://eumetsat.int/data-store.
+
 
 ## Getting started
 
