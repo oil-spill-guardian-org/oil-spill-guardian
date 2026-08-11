@@ -105,6 +105,7 @@ def _decode_position(msg: dict) -> dict | None:
         "course": None if cog_f is None else cog_f / 10.0,
         "heading": heading,
         "turn_rate": turn,
+        "recorded_at": _parse_ts(meta.get("Timestamp") or body.get("Timestamp")),
     }
 
 
@@ -160,6 +161,24 @@ def _to_point(lat: float, lon: float) -> WKTElement:
     return WKTElement(f"POINT({lon} {lat})", srid=4326)
 
 
+def _parse_ts(iso: str | None) -> datetime | None:
+    """Parse an AIS timestamp (naive or Z-suffixed) into an aware UTC datetime.
+
+    The replay pipeline stores ship-reported times so anomalies (esp. the
+    30-min gone_dark gap) are scored in *ship-time*, not ingestion wall-time.
+    """
+    if not iso:
+        return None
+    try:
+        s = iso.replace("Z", "+00:00")
+        dt = datetime.fromisoformat(s)
+        if dt.tzinfo is None:
+            dt = dt.replace(tzinfo=UTC)
+        return dt.astimezone(UTC)
+    except (TypeError, ValueError):
+        return None
+
+
 # --- vessel upsert statements (one round-trip for the whole batch) ----------
 _pos_base = (
     pg_insert(Vessel)
@@ -209,6 +228,7 @@ STATIC_VESSEL_UPSERT = _stat_base.on_conflict_do_update(
 
 def _position_rows(decoded: dict) -> tuple[AisPosition, dict]:
     """Build the position row + the denormalized vessel state for one report."""
+    recorded_at = decoded.get("recorded_at") or datetime.now(UTC)
     position = AisPosition(
         mmsi=decoded["mmsi"],
         geom=_to_point(decoded["lat"], decoded["lon"]),
@@ -217,6 +237,7 @@ def _position_rows(decoded: dict) -> tuple[AisPosition, dict]:
         heading=decoded["heading"],
         turn_rate=decoded["turn_rate"],
         source=STREAM_SOURCE,
+        recorded_at=recorded_at,
     )
     vessel = {
         "mmsi": decoded["mmsi"],
@@ -228,7 +249,7 @@ def _position_rows(decoded: dict) -> tuple[AisPosition, dict]:
         "last_heading": decoded["heading"],
         "last_course": decoded["course"],
         "last_geom": position.geom,
-        "last_seen_at": datetime.now(UTC),
+        "last_seen_at": recorded_at,
     }
     return position, vessel
 

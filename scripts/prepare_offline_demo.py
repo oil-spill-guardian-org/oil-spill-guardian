@@ -16,7 +16,9 @@ if str(BACKEND_DIR) not in sys.path:
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 META_PATH = REPO_ROOT / "scripts" / "data" / "demo_meta.json"
+SCENARIOS_DIR = REPO_ROOT / "scripts" / "data" / "scenarios"
 SCENES_DIR = REPO_ROOT / "gis" / "scenes"
+SCENARIO_LETTERS = ("A", "B", "C")
 
 
 def _load_meta() -> dict:
@@ -138,20 +140,74 @@ async def _ensure_scene_and_spill(scene_id: str, lat: float, lon: float, sensed_
         await session.commit()
 
 
+def _load_scenario_meta(letter: str) -> dict:
+    """Load a per-scenario meta (lat/lon/mmsi/trigger_ts/scene) if present."""
+    path = SCENARIOS_DIR / f"{letter}.meta.json"
+    if not path.exists():
+        return {}
+    try:
+        return json.loads(path.read_text(encoding="utf-8"))
+    except (ValueError, OSError):
+        return {}
+
+
+def _scenario_payloads(letter: str) -> list[tuple[str, float, float, str]]:
+    """Return [(scene_id, lat, lon, sensed_at)] for a scenario (or all)."""
+    if letter == "all":
+        letters = SCENARIO_LETTERS
+    else:
+        letters = (letter,)
+
+    out: list[tuple[str, float, float, str]] = []
+    for l in letters:
+        meta = _load_scenario_meta(l)
+        if meta:
+            scene_id = str(meta.get("scene") or f"scenario_{l.lower()}")
+            lat = float(meta.get("lat", 20.0))
+            lon = float(meta.get("lon", 72.0))
+            ts = str(meta.get("trigger_ts")) or datetime.now(UTC).replace(
+                tzinfo=None
+            ).isoformat().replace("+00:00", "Z")
+            out.append((scene_id, lat, lon, ts))
+            print(
+                f"[prepare_offline_demo] scenario {l}: scene={scene_id} "
+                f"lat={lat} lon={lon} ts={ts}"
+            )
+        else:
+            print(f"[prepare_offline_demo] scenario {l}: no meta file; skipping")
+
+    # Backward-compatible fallback: if no scenario metas exist, seed the legacy
+    # single offline_demo_scene_01 from demo_meta.json.
+    if not out:
+        meta = _load_meta()
+        if meta:
+            lat = float(meta.get("lat", 20.0))
+            lon = float(meta.get("lon", 72.0))
+            ts = meta.get("detected_at") or datetime.now(UTC).replace(
+                tzinfo=None
+            ).isoformat().replace("+00:00", "Z")
+            out.append(("offline_demo_scene_01", lat, lon, ts))
+    return out
+
+
 def main() -> None:
     parser = argparse.ArgumentParser()
-    parser.add_argument("--scene-id", type=str, default="offline_demo_scene_01")
+    parser.add_argument(
+        "--scenario",
+        type=str,
+        default="all",
+        help="which scenario scene to seed: all | A | B | C",
+    )
+    parser.add_argument("--scene-id", type=str, default=None, help="override scene id")
     args = parser.parse_args()
 
-    meta = _load_meta()
-    lat = float(meta.get("lat", 20.0))
-    lon = float(meta.get("lon", 72.0))
-    mmsi = int(meta.get("mmsi", 0))
-    ts = meta.get("detected_at") or datetime.now(UTC).replace(tzinfo=None).isoformat().replace("+00:00", "Z")
-    print(f"[prepare_offline_demo] meta mmsi={mmsi} lat={lat} lon={lon} ts={ts}")
-
     import asyncio
-    asyncio.run(_ensure_scene_and_spill(args.scene_id, lat, lon, ts))
+
+    payloads = _scenario_payloads(args.scenario.upper())
+    for scene_id, lat, lon, ts in payloads:
+        if args.scene_id:
+            scene_id = args.scene_id
+        asyncio.run(_ensure_scene_and_spill(scene_id, lat, lon, ts))
 
 
 if __name__ == "__main__":
