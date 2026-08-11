@@ -46,6 +46,13 @@ class Settings(BaseSettings):
     gibs_lookback_days: int = 7
     gibs_token: str = ""  # optional Earthdata Login token (appended as ?token=)
 
+    # EUMETSAT Data Store - coarse (~2-4 km) quasi-live conditions layer.
+    # Free registration at https://eumetsat.int/data-store.
+    eumetsat_api_key: str = ""
+    eumetsat_collection_id: str = (
+        "EO:EUMETSAT:MET:OCEAN:INDIAN_OCEAN:15MIN:2KM"
+    )
+
     @property
     def cors_origin_list(self) -> list[str]:
         return [o.strip() for o in self.cors_origins.split(",") if o.strip()]

@@ -2,8 +2,13 @@
 httpx>=0.27
 python-dotenv>=1.0
 
-# Fast on-demand reads straight from CDSE S3 (rasterio s3://)
-rasterio>=1.3     # reads COGs directly from S3 (fast on-demand option)
+# SAR preprocessing (Task 3.2): sigma0 calibration, Lee speckle filter, tiles
+numpy>=1.24
+scipy>=1.10          # local mean/variance convolution (Lee filter)
+rasterio>=1.3        # reads COGs directly from S3 (fast on-demand option)
+opencv-python-headless>=4.8   # optional CV helpers for downstream tasks
+geopandas>=0.14      # optional GeoPandas reads for CRS work
+
 boto3>=1.34       # threaded, resume-safe downloads for the pre-download job
 
 # Testing
