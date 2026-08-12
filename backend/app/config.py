@@ -53,6 +53,19 @@ class Settings(BaseSettings):
         "EO:EUMETSAT:MET:OCEAN:INDIAN_OCEAN:15MIN:2KM"
     )
 
+    # Oil drift prediction (Task 3.8) - Open-Meteo wind (keyless) + CMEMS
+    # currents/waves/SST. CMEMS needs a free Copernicus Marine account key;
+    # without it the resolver degrades to the always-on wind (+ Stokes) drift.
+    cmems_api_key: str = ""
+    cmems_base: str = "https://data.marine.copernicus.eu/motu-api"
+    # Forecast length (hours) used by /api/drift/prediction by default.
+    drift_forecast_hours: int = 48
+    # Hard ceiling so a client cannot ask for an unbounded forecast.
+    drift_max_hours: int = 168
+    # Surface oil-drift fractions (wind drag ~3%, wave Stokes ~1%).
+    wind_drift_coeff: float = 0.03
+    stokes_coeff: float = 0.01
+
     @property
     def cors_origin_list(self) -> list[str]:
         return [o.strip() for o in self.cors_origins.split(",") if o.strip()]
