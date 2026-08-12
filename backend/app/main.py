@@ -11,7 +11,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from .config import settings
 from .db import create_all
-from .routers import alerts, anomalies, eumetsat, health, imagery, scenes, ws
+from .routers import alerts, anomalies, drift, eumetsat, forecast, health, imagery, scenes, ws
 from .services.ais_ingestor import AisIngestor, retention_loop
 from .services.anomaly_detector import anomaly_loop
 from .services.correlation import correlation_loop
@@ -59,6 +59,7 @@ app.include_router(scenes.router)
 app.include_router(alerts.router)
 app.include_router(anomalies.router)
 app.include_router(drift.router)
+app.include_router(forecast.router)
 app.include_router(eumetsat.router)
 app.include_router(ws.router)
 

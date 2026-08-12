@@ -71,6 +71,9 @@ class Settings(BaseSettings):
     # Surface oil-drift fractions (wind drag ~3%, wave Stokes ~1%).
     wind_drift_coeff: float = 0.03
     stokes_coeff: float = 0.01
+    # Task 3.9 drift forecast: mock/demo mode (DRIFT_MOCK=1) returns a clearly
+    # labelled synthetic trajectory for development/demo only.
+    drift_mock: bool = False
 
     @property
     def cors_origin_list(self) -> list[str]:
