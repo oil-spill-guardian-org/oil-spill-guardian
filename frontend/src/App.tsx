@@ -11,6 +11,8 @@ import Timeline from './pages/Timeline'
 import Settings from './pages/Settings'
 import SceneCache from './pages/SceneCache'
 import Styleguide from './pages/Styleguide'
+import Login from './pages/Login'
+import { useAuth } from './hooks/useAuth'
 
 const API_BASE = import.meta.env.VITE_API_BASE_URL ?? 'http://localhost:8000'
 
@@ -52,7 +54,7 @@ function AlertsToast() {
 
   return (
     <div className="fixed right-4 top-4 z-50 w-80 space-y-2">
-      {alerts.map((a) => (
+      {alerts.map((a: AlertRow) => (
         <div
           key={a.id}
           className="rounded-lg border border-amber-500/40 bg-amber-500/10 px-4 py-3 text-left text-amber-200 shadow-lg"
@@ -67,6 +69,47 @@ function AlertsToast() {
       ))}
     </div>
   )
+}
+
+/**
+ * Authentication guard component.
+ * 
+ * - Redirects to /login when no token and trying to access protected routes
+ * - Allows access to /login without token
+ * - Permits access to protected routes when authenticated
+ */
+function AuthGuard({
+  children,
+}: {
+  children: React.ReactNode
+}) {
+  const { isAuthenticated, loading } = useAuth()
+
+  useEffect(() => {
+    const checkAuth = async () => {
+      // If loading, wait - the useAuth effect will set state on mount
+      if (loading) return
+      
+      if (!isAuthenticated) {
+        // Allow /login path without authentication
+        const path = window.location.pathname
+        if (path === '/login') {
+          return
+        }
+        // Redirect to login for all other unprotected paths
+        window.location.pathname = '/login'
+      }
+    }
+
+    checkAuth()
+  }, [isAuthenticated, loading])
+
+  if (loading) {
+    // Show nothing while loading - let useAuth finish its initial check
+    return null
+  }
+
+  return children
 }
 
 function App() {
@@ -85,10 +128,68 @@ function App() {
           <Route path="/settings" element={<Settings />} />
           <Route path="/scenes" element={<SceneCache />} />
           <Route path="/styleguide" element={<Styleguide />} />
+          <Route path="/login" element={<Login />} />
+          {/* Protected routes - require authentication */}
+          <Route
+            path="/"
+            element={
+              <AuthGuard>
+                <Dashboard />
+              </AuthGuard>
+            }
+          />
+          <Route
+            path="/map"
+            element={
+              <AuthGuard>
+                <MapView />
+              </AuthGuard>
+            }
+          />
+          <Route
+            path="/alerts"
+            element={
+              <AuthGuard>
+                <Alerts />
+              </AuthGuard>
+            }
+          />
+          <Route
+            path="/ships"
+            element={
+              <AuthGuard>
+                <Ships />
+              </AuthGuard>
+            }
+          />
+          <Route
+            path="/stats"
+            element={
+              <AuthGuard>
+                <Stats />
+              </AuthGuard>
+            }
+          />
+          <Route
+            path="/timeline"
+            element={
+              <AuthGuard>
+                <Timeline />
+              </AuthGuard>
+            }
+          />
+          <Route
+            path="/settings"
+            element={
+              <AuthGuard>
+                <Settings />
+              </AuthGuard>
+            }
+          />
         </Routes>
         <footer className="border-t border-slate-800 px-6 py-4">
           <p className="mx-auto max-w-[1600px] text-xs text-slate-600">
-            Oil Spill Guardian · Command &amp; Control · Gulf of Guinea ·{' '}
+            Oil Spill Guardian · Command & Control · Gulf of Guinea ·{' '}
             <span className="font-mono">v0.1.0</span>
           </p>
         </footer>
