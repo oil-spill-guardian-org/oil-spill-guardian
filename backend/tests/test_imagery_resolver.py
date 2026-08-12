@@ -6,7 +6,7 @@ exercised by monkeypatching the resolver so no network is ever touched.
 from __future__ import annotations
 
 import sys
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 BACKEND = Path(__file__).resolve().parents[1]
@@ -17,7 +17,7 @@ for _p in (str(BACKEND), str(REPO_ROOT)):
 
 from app.services import imagery_resolver as svc
 
-WHEN = datetime(2024, 1, 15, 12, 0, tzinfo=timezone.utc)
+WHEN = datetime(2024, 1, 15, 12, 0, tzinfo=UTC)
 BBOX = (68.0, 17.0, 76.0, 23.0)  # west, south, east, north
 
 
@@ -123,6 +123,12 @@ def test_resolver_none_when_gibs_errors_after_no_scene():
 
 
 # -- router -------------------------------------------------------------------
+def _auth() -> dict[str, str]:
+    from conftest import auth_headers
+
+    return auth_headers()
+
+
 def _patch_resolver(monkeypatch, payload):
     monkeypatch.setattr(svc, "resolve_current_imagery", lambda *a, **k: payload)
     monkeypatch.setattr(svc, "gibs_latest", lambda *a, **k: payload)
@@ -137,7 +143,7 @@ def test_current_route_returns_payload(monkeypatch):
     monkeypatch.setattr(imagery, "resolve_current_imagery", lambda *a, **k: gibs_payload())
     app = FastAPI()
     app.include_router(imagery.router)
-    resp = TestClient(app).get("/api/imagery/current")
+    resp = TestClient(app).get("/api/imagery/current", headers=_auth())
     assert resp.status_code == 200
     assert resp.json()["source"] == "gibs"
 
@@ -150,7 +156,7 @@ def test_current_route_rejects_bad_bbox(monkeypatch):
 
     app = FastAPI()
     app.include_router(imagery.router)
-    resp = TestClient(app).get("/api/imagery/current?bbox=1,2,3")
+    resp = TestClient(app).get("/api/imagery/current?bbox=1,2,3", headers=_auth())
     assert resp.status_code == 400
 
 
@@ -163,7 +169,7 @@ def test_latest_route(monkeypatch):
     monkeypatch.setattr(imagery, "gibs_latest", lambda *a, **k: gibs_payload())
     app = FastAPI()
     app.include_router(imagery.router)
-    resp = TestClient(app).get("/api/imagery/latest")
+    resp = TestClient(app).get("/api/imagery/latest", headers=_auth())
     assert resp.status_code == 200
     assert resp.json()["source"] == "gibs"
 

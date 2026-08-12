@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import logging
 import sys
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -21,7 +21,7 @@ for _p in (str(BACKEND), str(REPO_ROOT)):
     if _p not in sys.path:
         sys.path.insert(0, _p)
 
-from app.config import settings  # noqa: E402
+from app.config import settings
 
 logger = logging.getLogger("app.services.eumetsat_resolver")
 
@@ -33,7 +33,7 @@ def parse_when(value: str | None) -> datetime | None:
     raw = value.strip().replace("Z", "+00:00")
     dt = datetime.fromisoformat(raw)
     if dt.tzinfo is None:
-        dt = dt.replace(tzinfo=timezone.utc)
+        dt = dt.replace(tzinfo=UTC)
     return dt
 
 
@@ -54,7 +54,7 @@ def resolve_eumetsat_conditions(
     Returns ``available: False`` when the API key is missing, the client
     returns no data, or the request errors — never raises.
     """
-    when = when or datetime.now(timezone.utc)
+    when = when or datetime.now(UTC)
     bbox = bbox or default_bbox()
     try:
         if eumetsat_client is None:

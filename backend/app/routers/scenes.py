@@ -11,13 +11,19 @@ import sys
 from pathlib import Path
 from typing import Any
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import FileResponse
+
+from ..core.security import require_operator
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
 _SAFE_ID = re.compile(r"^[A-Za-z0-9_-]+$")
 
-router = APIRouter(prefix="/api/scenes", tags=["scenes"])
+router = APIRouter(
+    prefix="/api/scenes",
+    tags=["scenes"],
+    dependencies=[Depends(require_operator)],
+)
 
 
 def _cache_paths() -> tuple[Any, Path]:

@@ -12,13 +12,18 @@ from typing import Annotated
 from fastapi import APIRouter, Depends
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from ..core.security import require_operator
 from ..db.session import get_db
 from ..repositories.anomaly_repo import AnomalyRepo
 from ..schemas.anomaly import AnomalyOut, AnomalyRunReport
 from ..services.anomaly_detector import AnomalyDetector
 from ..services.correlation import process_unprocessed_anomalies
 
-router = APIRouter(prefix="/api/anomalies", tags=["anomalies"])
+router = APIRouter(
+    prefix="/api/anomalies",
+    tags=["anomalies"],
+    dependencies=[Depends(require_operator)],
+)
 
 DbSession = Annotated[AsyncSession, Depends(get_db)]
 

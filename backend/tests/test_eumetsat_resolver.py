@@ -6,7 +6,7 @@ exercised by monkeypatching the resolver so no network is ever touched.
 from __future__ import annotations
 
 import sys
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 
 BACKEND = Path(__file__).resolve().parents[1]
@@ -15,9 +15,9 @@ for _p in (str(BACKEND), str(REPO_ROOT)):
     if _p not in sys.path:
         sys.path.insert(0, _p)
 
-from app.services import eumetsat_resolver as svc  # noqa: E402
+from app.services import eumetsat_resolver as svc
 
-WHEN = datetime(2024, 1, 15, 12, 0, tzinfo=timezone.utc)
+WHEN = datetime(2024, 1, 15, 12, 0, tzinfo=UTC)
 BBOX = (40.0, -40.0, 120.0, 30.0)
 
 
@@ -76,6 +76,12 @@ def _patch_resolver(monkeypatch, payload):
     monkeypatch.setattr(svc, "resolve_eumetsat_conditions", lambda *a, **k: payload)
 
 
+def _auth() -> dict[str, str]:
+    from conftest import auth_headers
+
+    return auth_headers()
+
+
 def test_conditions_route_returns_payload(monkeypatch):
     from fastapi import FastAPI
     from fastapi.testclient import TestClient
@@ -89,7 +95,7 @@ def test_conditions_route_returns_payload(monkeypatch):
     })
     app = FastAPI()
     app.include_router(eumetsat.router)
-    resp = TestClient(app).get("/api/eumetsat/conditions")
+    resp = TestClient(app).get("/api/eumetsat/conditions", headers=_auth())
     assert resp.status_code == 200
     assert resp.json()["source"] == "eumetsat"
 
@@ -102,5 +108,5 @@ def test_conditions_route_rejects_bad_bbox(monkeypatch):
 
     app = FastAPI()
     app.include_router(eumetsat.router)
-    resp = TestClient(app).get("/api/eumetsat/conditions?bbox=1,2,3")
+    resp = TestClient(app).get("/api/eumetsat/conditions?bbox=1,2,3", headers=_auth())
     assert resp.status_code == 400

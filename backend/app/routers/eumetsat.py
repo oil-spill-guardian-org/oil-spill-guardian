@@ -13,15 +13,19 @@ from __future__ import annotations
 
 from typing import Any
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, Depends, HTTPException
 
+from app.core.security import require_operator
 from app.services.eumetsat_resolver import (
-    default_bbox,
     parse_when,
     resolve_eumetsat_conditions,
 )
 
-router = APIRouter(prefix="/api/eumetsat", tags=["eumetsat"])
+router = APIRouter(
+    prefix="/api/eumetsat",
+    tags=["eumetsat"],
+    dependencies=[Depends(require_operator)],
+)
 
 
 @router.get("/conditions")

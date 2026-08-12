@@ -1,14 +1,16 @@
-﻿"""Alerts API (Task 4.1 / demo toast target)."""
+"""Alerts API (Task 4.1 / demo toast target)."""
 from __future__ import annotations
 
 from typing import Annotated
 
-from fastapi import APIRouter, Depends
-from sqlalchemy import select
+from fastapi import APIRouter, Depends, HTTPException
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from ..core.security import require_operator
+from ..db.models import Alert, Anomaly, SpillDetection, Vessel
 from ..db.session import get_db
-from ..db.models import Alert
+
 
 router = APIRouter(prefix="/api/alerts", tags=["alerts"])
 DbSession = Annotated[AsyncSession, Depends(get_db)]
