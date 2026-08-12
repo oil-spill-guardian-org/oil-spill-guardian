@@ -58,6 +58,7 @@ app.include_router(imagery.router)
 app.include_router(scenes.router)
 app.include_router(alerts.router)
 app.include_router(anomalies.router)
+app.include_router(drift.router)
 app.include_router(eumetsat.router)
 app.include_router(ws.router)
 
