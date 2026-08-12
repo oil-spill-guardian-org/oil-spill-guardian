@@ -19,7 +19,7 @@ from __future__ import annotations
 
 import logging
 import sys
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 from pathlib import Path
 from typing import Any
 
@@ -175,3 +175,196 @@ def gibs_latest(
             "available": False,
             "note": f"GIBS lookup error: {exc}",
         }
+
+
+# ---------------------------------------------------------------------------
+# Hybrid imagery selection: SAR primary + NASA browse + EUMETSAT backdrop
+# ---------------------------------------------------------------------------
+def _iso_utc(dt: datetime | None) -> str | None:
+    """ISO-8601 UTC string with a trailing ``Z`` (or ``None``)."""
+    if dt is None:
+        return None
+    return dt.astimezone(timezone.utc).isoformat().replace("+00:00", "Z")
+
+
+def _age_hours(acq: datetime | None, when: datetime) -> float | None:
+    """Non-negative hours between ``acq`` and ``when`` (rounded to 2 dp)."""
+    if acq is None:
+        return None
+    return round(abs((when - acq).total_seconds()) / 3600.0, 2)
+
+
+def _sar_image(scene: Any, when: datetime) -> dict[str, Any]:
+    """Normalize a Sentinel-1 ``S1Scene`` into a hybrid ``sar_primary`` entry."""
+    payload = scene.to_dict()
+    acq = scene.acquisition_time
+    return {
+        "role": "sar_primary",
+        "source": "cdse",
+        "provider": "Copernicus Data Space Ecosystem (Sentinel-1 GRD)",
+        "id": payload.get("id"),
+        "title": payload.get("title"),
+        "acquisition_time": _iso_utc(acq),
+        "age_hours": _age_hours(acq, when),
+        "footprint": payload.get("footprint") or {},
+        "polarizations": payload.get("polarizations"),
+        "is_cog": payload.get("is_cog"),
+        "thumbnail_url": payload.get("thumbnail_url"),
+        "s3_root": payload.get("s3_root"),
+    }
+
+
+def _gibs_image(result: dict[str, Any], when: datetime) -> dict[str, Any]:
+    """Normalize a GIBS ``latest_imagery()`` payload into ``optical_context``."""
+    day_str = result.get("date")
+    acq: datetime | None = None
+    if day_str:
+        try:
+            d = date.fromisoformat(str(day_str))
+            acq = datetime(d.year, d.month, d.day, 12, tzinfo=timezone.utc)
+        except ValueError:
+            acq = parse_when(str(day_str))
+    freshness = result.get("freshness_hours")
+    if freshness is None:
+        freshness = _age_hours(acq, when)
+    return {
+        "role": "optical_context",
+        "source": result.get("source", "gibs"),
+        "provider": result.get("provider", "EOSDIS / NASA GIBS"),
+        "layer": result.get("layer"),
+        "date": day_str,
+        "acquisition_time": _iso_utc(acq) or day_str,
+        "age_hours": round(float(freshness), 2) if freshness is not None else None,
+        "image_urls": result.get("image_urls"),
+        "best": result.get("best"),
+    }
+
+
+def _eumetsat_image(result: dict[str, Any], when: datetime) -> dict[str, Any]:
+    """Normalize an EUMETSAT ``latest_conditions()`` payload into ``conditions_backdrop``."""
+    acq = parse_when(result.get("publication_date"))
+    freshness = result.get("freshness_hours")
+    if freshness is None:
+        freshness = _age_hours(acq, when)
+    return {
+        "role": "conditions_backdrop",
+        "source": result.get("source", "eumetsat"),
+        "provider": result.get("provider", "EUMETSAT Data Store"),
+        "collection": result.get("collection"),
+        "item_id": result.get("item_id"),
+        "acquisition_time": result.get("publication_date") or result.get("date"),
+        "age_hours": round(float(freshness), 2) if freshness is not None else None,
+        "image_url": result.get("image_url"),
+        "content_type": result.get("content_type"),
+    }
+
+
+# ---------------------------------------------------------------------------
+# Hybrid imagery resolver: SAR primary + NASA browse + geostationary backdrop
+# ---------------------------------------------------------------------------
+def resolve_hybrid_imagery(
+    when: datetime | None = None,
+    *,
+    bbox: tuple[float, float, float, float] | None = None,
+    sentinel_client: Any = None,
+    gibs_client: Any = None,
+    eumetsat_client: Any = None,
+) -> dict[str, Any]:
+    """Build a composite imagery layer list for ``bbox``.
+
+    Selection rules (see the task spec):
+
+    * **CDSE Sentinel-1 SAR** (role ``sar_primary``) — the high-resolution radar
+      that can reveal an actual slick.  Included *only* when a GRD/IW scene's
+      acquisition time is within ``settings.sensor_recent_window_hours`` of
+      ``when``.  Sentinel-1 revisit over a point is sparse (days), so this
+      window is frequently exceeded.
+    * **NASA GIBS browse** (role ``optical_context``) — VIIRS/MODIS daily
+      true-color composite.  When a fresh SAR pass exists, GIBS rides
+      **alongside** the SAR as a context layer.  When no fresh SAR pass exists,
+      GIBS is the **sole** optical source.  Always requested; included only
+      when a browse tile is available.
+    * **EUMETSAT geostationary backdrop** (role ``conditions_backdrop``) — a
+      15-min, ~2 km Meteosat Ocean & Sea-Ice product over the Indian Ocean.
+      **Always** requested and included whenever a fresh frame exists, so the
+      operations map always has a current backdrop even when both CDSE and
+      GIBS are unavailable.
+
+    Every returned image is normalized to ``acquisition_time`` (ISO-8601 UTC,
+    trailing ``Z``) and ``age_hours`` (float hours since acquisition relative
+    to ``when``).
+
+    The response never 500s: each source is wrapped in its own
+    ``try/except`` and degrades cleanly.  ``available`` is ``True`` when at
+    least one layer resolved; ``images`` is the ordered list of successfully
+    resolved layers.
+
+    Clients are injected for testing; defaults construct the real ones lazily
+    so this module imports without network access.
+    """
+    when = when or datetime.now(timezone.utc)
+    bbox = bbox or default_bbox()
+    center = _bbox_center(bbox)
+    sar_window_h = float(settings.sensor_recent_window_hours)
+
+    images: list[dict[str, Any]] = []
+    sar_primary_available = False
+
+    # 1) CDSE Sentinel-1 SAR — primary analysis layer when fresh.
+    try:
+        if sentinel_client is None:
+            from gis.sentinel_client import SentinelClient
+
+            sentinel_client = SentinelClient()
+        scene = sentinel_client.search_scene(
+            lat=center["lat"], lon=center["lon"], when=when, lookback_hours=sar_window_h
+        )
+        if scene is not None:
+            age_h = abs((when - scene.acquisition_time).total_seconds()) / 3600.0
+            if age_h <= sar_window_h:
+                images.append(_sar_image(scene, when))
+                sar_primary_available = True
+            else:
+                logger.info(
+                    "CDSE scene present but %.2fh old (SAR window %.2fh); "
+                    "skipping SAR primary layer",
+                    age_h,
+                    sar_window_h,
+                )
+    except Exception as exc:  # noqa: BLE001 - SAR failure must not kill the API
+        logger.warning("CDSE SAR lookup failed: %s", exc)
+
+    # 2) NASA GIBS browse — optical context (always included when available).
+    try:
+        if gibs_client is None:
+            from gis.gibs_client import GIBSTileClient
+
+            gibs_client = GIBSTileClient()
+        gibs_result = gibs_client.latest_imagery(bbox=bbox, when=when)
+        if gibs_result is not None:
+            images.append(_gibs_image(gibs_result, when))
+    except Exception as exc:  # noqa: BLE001 - GIBS failure must not kill the API
+        logger.warning("GIBS lookup failed: %s", exc)
+
+    # 3) EUMETSAT geostationary backdrop — always-on conditions layer.
+    try:
+        if eumetsat_client is None:
+            from gis.eumetsat_client import EumetsatClient
+
+            eumetsat_client = EumetsatClient()
+        eumetsat_result = eumetsat_client.latest_conditions(bbox=bbox, when=when)
+        if eumetsat_result is not None:
+            images.append(_eumetsat_image(eumetsat_result, when))
+    except Exception as exc:  # noqa: BLE001 - EUMETSAT failure must not kill the API
+        logger.warning("EUMETSAT lookup failed: %s", exc)
+
+    available = len(images) > 0
+    return {
+        "available": available,
+        "bbox": [bbox[0], bbox[1], bbox[2], bbox[3]],
+        "center": center,
+        "sar_recent_window_hours": sar_window_h,
+        "sar_primary_available": sar_primary_available,
+        "image_count": len(images),
+        "images": images,
+    }
