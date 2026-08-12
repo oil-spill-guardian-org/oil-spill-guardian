@@ -1,0 +1,10 @@
+{
+  "scenario": "C",
+  "mmsi": 9990003,
+  "anomaly_type": "heading_change",
+  "lat": 19.8,
+  "lon": 71.4,
+  "trigger_ts": "2026-08-11T15:36:16.065473",
+  "scene": "scenario_c",
+  "speed_hint": 10.0
+}

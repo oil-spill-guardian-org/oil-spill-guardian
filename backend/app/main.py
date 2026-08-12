@@ -15,24 +15,11 @@ from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from .config import settings
+from .routers import alerts, anomalies, auth, drift, eumetsat, forecast, health, imagery, scenes, ws
 from .core.logging import configure_logging
 from .db import create_all
-from .routers import (
-    alerts,
-    anomalies,
-    auth,
-    eumetsat,
-    health,
-    imagery,
-    scenes,
-    spills,
-    stats,
-    vessels,
-    ws,
-)
-from .routers import (
-    settings as settings_router,
-)
+from .routers import settings as settings_router
+
 from .services.ais_ingestor import AisIngestor, retention_loop
 from .services.anomaly_detector import anomaly_loop
 from .services.correlation import correlation_loop
@@ -47,20 +34,22 @@ async def lifespan(app: FastAPI):
     # In replay mode (REPLAY=1) the Task 7.1 script owns the feed, so the
     # ingestor and retention job are not started here.
     tasks: list[asyncio.Task] = []
-    if not settings.replay:
-        ingestor = AisIngestor()
-        tasks.append(asyncio.create_task(ingestor.run(), name="ais-ingestor"))
-        tasks.append(asyncio.create_task(retention_loop(), name="ais-retention"))
-    # Anomaly engine: scan the last 30 min of positions every 60s. Kept running
-    # even in replay mode so the demo shows live detections.
-    tasks.append(asyncio.create_task(anomaly_loop(), name="anomaly-detector"))
-    # Fusion (Task 4.1): fuse unprocessed anomalies with SAR spills and raise
-    # alerts once their confidence clears the cutoff. Idempotent -> safe overlap.
-    tasks.append(asyncio.create_task(correlation_loop(), name="fusion-correlation"))
+
+    # Start anomaly detection loop
+    anomaly_task = asyncio.create_task(anomaly_loop())
+    tasks.append(anomaly_task)
+
+    # Start correlation loop
+    corr_task = asyncio.create_task(correlation_loop())
+    tasks.append(corr_task)
+
     yield
+
+    # Cleanup
     for task in tasks:
         task.cancel()
-    await asyncio.gather(*tasks, return_exceptions=True)
+        with suppress(asyncio.CancelledError):
+            await task
 
 
 app = FastAPI(title=settings.app_name, lifespan=lifespan)
@@ -126,4 +115,3 @@ app.include_router(stats.router)
 @app.get("/")
 async def root() -> dict[str, str]:
     return {"status": "ok"}
-

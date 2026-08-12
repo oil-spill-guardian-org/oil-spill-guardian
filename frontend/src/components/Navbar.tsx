@@ -1,6 +1,4 @@
 import { NavLink } from 'react-router-dom'
-import type { ConnectionStatus } from '../store/connectionStore'
-import { useConnectionStore } from '../store/connectionStore'
 
 const NAV_ITEMS = [
   { path: '/', label: 'Dashboard', end: true },
@@ -12,21 +10,12 @@ const NAV_ITEMS = [
   { path: '/settings', label: 'Settings', end: false },
 ] as const
 
-const STATUS_CONFIG: Record<
-  ConnectionStatus,
-  { dot: string; label: string; text: string }
-> = {
-  live: { dot: 'bg-emerald-400', label: 'LIVE', text: 'text-emerald-400' },
-  replaying: { dot: 'bg-amber-400', label: 'REPLAY', text: 'text-amber-400' },
-  offline: { dot: 'bg-red-500', label: 'OFFLINE', text: 'text-red-500' },
-}
-
-interface StatusIndicatorProps {
-  status: ConnectionStatus
-  format: 'navbar' | 'sidebar'
-}
-
-function StatusIndicator({ status, format }: StatusIndicatorProps) {
+function StatusIndicator({ status, format }: { status: string; format: 'navbar' | 'sidebar' }) {
+  const STATUS_CONFIG: Record<string, { dot: string; label: string; text: string }> = {
+    live: { dot: 'bg-emerald-400', label: 'LIVE', text: 'text-emerald-400' },
+    replaying: { dot: 'bg-amber-400', label: 'REPLAY', text: 'text-amber-400' },
+    offline: { dot: 'bg-red-500', label: 'OFFLINE', text: 'text-red-500' },
+  }
   const config = STATUS_CONFIG[status]
 
   if (format === 'navbar') {
@@ -63,8 +52,6 @@ function StatusIndicator({ status, format }: StatusIndicatorProps) {
 }
 
 function Navbar() {
-  const status = useConnectionStore((state) => state.status)
-
   return (
     <header className="sticky top-0 z-40 border-b border-slate-800 bg-navy-950/90 backdrop-blur">
       <div className="mx-auto flex h-16 max-w-[1600px] items-center justify-between gap-4 px-4 sm:px-6">
@@ -102,19 +89,25 @@ function Navbar() {
           ))}
         </nav>
 
-        {/* Status + mobile toggle */}
-        <div className="flex items-center gap-3">
-          <StatusIndicator status={status} format="navbar" />
-          <button
-            type="button"
-            className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-slate-800 text-slate-400 lg:hidden"
-            aria-label="Toggle navigation"
-          >
-            <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-              <path strokeLinecap="round" strokeLinejoin="round" d="M4 6h16M4 12h16M4 18h16" />
-            </svg>
-          </button>
-        </div>
+        {/* Nav links shown when not authenticated */}
+        <nav className="hidden items-center gap-1 lg:flex" aria-label="Primary">
+          {NAV_ITEMS.map((item) => (
+            <NavLink
+              key={item.path}
+              to={item.path}
+              end={item.end}
+              className={({ isActive }) =>
+                `rounded-lg px-3 py-2 text-sm font-medium transition-colors ${
+                  isActive
+                    ? 'bg-slate-800/80 text-slate-100'
+                    : 'text-slate-400 hover:bg-slate-800/40 hover:text-slate-200'
+                }`
+              }
+            >
+              {item.label}
+            </NavLink>
+          ))}
+        </nav>
       </div>
     </header>
   )

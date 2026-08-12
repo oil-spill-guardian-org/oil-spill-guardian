@@ -45,6 +45,12 @@ class Settings(BaseSettings):
     cdse_client_id: str = ""
     cdse_client_secret: str = ""
     imagery_recent_window_hours: int = 48
+    # SAR freshness gate for the hybrid imagery resolver (`GET /api/imagery/hybrid`).
+    # A Sentinel-1 GRD/IW pass is the primary SAR layer only if its acquisition
+    # time is within this many hours of the query time; otherwise the resolver
+    # falls back to NASA GIBS browse (VIIRS/MODIS) + the EUMETSAT geostationary
+    # backdrop. Sentinel-1 revisit is sparse (days), so this is often exceeded.
+    sensor_recent_window_hours: int = 24
 
     # EOSDIS / NASA GIBS daily optical browse fallback (free, keyless defaults).
     gibs_layers: str = (
@@ -63,6 +69,22 @@ class Settings(BaseSettings):
     eumetsat_collection_id: str = (
         "EO:EUMETSAT:MET:OCEAN:INDIAN_OCEAN:15MIN:2KM"
     )
+
+    # Oil drift prediction (Task 3.8) - Open-Meteo wind (keyless) + CMEMS
+    # currents/waves/SST. CMEMS needs a free Copernicus Marine account key;
+    # without it the resolver degrades to the always-on wind (+ Stokes) drift.
+    cmems_api_key: str = ""
+    cmems_base: str = "https://data.marine.copernicus.eu/motu-api"
+    # Forecast length (hours) used by /api/drift/prediction by default.
+    drift_forecast_hours: int = 48
+    # Hard ceiling so a client cannot ask for an unbounded forecast.
+    drift_max_hours: int = 168
+    # Surface oil-drift fractions (wind drag ~3%, wave Stokes ~1%).
+    wind_drift_coeff: float = 0.03
+    stokes_coeff: float = 0.01
+    # Task 3.9 drift forecast: mock/demo mode (DRIFT_MOCK=1) returns a clearly
+    # labelled synthetic trajectory for development/demo only.
+    drift_mock: bool = False
 
     @property
     def cors_origin_list(self) -> list[str]:

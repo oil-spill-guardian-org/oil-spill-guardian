@@ -103,6 +103,7 @@ python scripts/probe_gibs.py
 # API: best-available imagery for the demo box, then GIBS-only debug
 curl http://localhost:8000/api/imagery/current
 curl http://localhost:8000/api/imagery/latest
+curl http://localhost:8000/api/imagery/hybrid   # SAR + NASA browse + geostationary
 ```
 
 - Acceptance: `python scripts/probe_gibs.py` fetches a real `image/jpeg` tile

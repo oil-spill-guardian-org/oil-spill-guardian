@@ -1,10 +1,17 @@
-"""Copernicus/Sentinel-1 + NASA GIBS integration package (GIS layer)."""
+"""Copernicus/Sentinel-1 + NASA GIBS + Open-Meteo/CMEMS integration package (GIS layer)."""
+from .cmems_client import CmemsClient
 from .gibs_client import (
     GIBSTileClient,
     GibsSettings,
     build_tile_url,
     tile_for_lonlat,
     tiles_for_bbox,
+)
+from .openmeteo_client import (
+    DEFAULT_MARINE_VARS,
+    DEFAULT_WIND_VARS,
+    OpenMeteoClient,
+    wind_vector,
 )
 from .sentinel_client import (
     CdseSettings,
@@ -31,4 +38,9 @@ __all__ = [
     "build_tile_url",
     "tile_for_lonlat",
     "tiles_for_bbox",
+    "OpenMeteoClient",
+    "DEFAULT_WIND_VARS",
+    "DEFAULT_MARINE_VARS",
+    "wind_vector",
+    "CmemsClient",
 ]

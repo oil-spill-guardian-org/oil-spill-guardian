@@ -172,3 +172,170 @@ def test_latest_route(monkeypatch):
     resp = TestClient(app).get("/api/imagery/latest", headers=_auth())
     assert resp.status_code == 200
     assert resp.json()["source"] == "gibs"
+
+
+# -- hybrid resolver ---------------------------------------------------------
+class FakeEumetsat:
+    def __init__(self, result):
+        self.result = result
+        self.error = False
+        self.calls = 0
+
+    def latest_conditions(self, bbox, when=None):
+        self.calls += 1
+        if self.error:
+            raise RuntimeError("EUMETSAT down")
+        return self.result
+
+
+def eumetsat_payload():
+    return {
+        "source": "eumetsat",
+        "provider": "EUMETSAT Data Store",
+        "collection": "EO:EUMETSAT:MET:OCEAN:INDIAN_OCEAN:15MIN:2KM",
+        "item_id": "eum-001",
+        "date": "2024-01-15",
+        "publication_date": "2024-01-15T10:00:00Z",
+        "freshness_hours": 2.0,
+        "bbox": list(BBOX),
+        "center": {"lat": 20.0, "lon": 72.0},
+        "image_url": "https://example.eumetsat/image.tiff",
+        "content_type": "image/tiff",
+    }
+
+
+def _hybrid(scene, gibs=None, eumetsat=None, when=WHEN):
+    return svc.resolve_hybrid_imagery(
+        when,
+        bbox=BBOX,
+        sentinel_client=FakeSentinel(scene),
+        gibs_client=FakeGibs(gibs_payload() if gibs is None else gibs),
+        eumetsat_client=FakeEumetsat(eumetsat_payload() if eumetsat is None else eumetsat),
+    )
+
+
+def test_hybrid_three_layers_when_sar_fresh():
+    # 10h-old SAR pass is within the 24h SAR window -> SAR + NASA + geostationary.
+    result = _hybrid(scene=FakeScene(WHEN - timedelta(hours=10)))
+    assert result["available"] is True
+    assert result["sar_primary_available"] is True
+    assert [im["role"] for im in result["images"]] == [
+        "sar_primary",
+        "optical_context",
+        "conditions_backdrop",
+    ]
+    sar = result["images"][0]
+    assert sar["source"] == "cdse"
+    assert sar["age_hours"] == 10.0
+    gibs = result["images"][1]
+    assert gibs["source"] == "gibs"
+    assert gibs["age_hours"] == 12.0
+    assert result["images"][2]["source"] == "eumetsat"
+    # every image normalized to acquisition_time + age_hours
+    for im in result["images"]:
+        assert im.get("acquisition_time") is not None
+        assert im.get("age_hours") is not None
+
+
+def test_hybrid_falls_back_to_nasa_plus_geostationary_when_sar_stale():
+    # 200h-old SAR pass is outside the 24h window -> no SAR layer.
+    result = _hybrid(scene=FakeScene(WHEN - timedelta(hours=200)))
+    assert result["available"] is True
+    assert result["sar_primary_available"] is False
+    roles = [im["role"] for im in result["images"]]
+    assert "sar_primary" not in roles
+    assert "optical_context" in roles  # NASA VIIRS/MODIS browse fallback
+    assert "conditions_backdrop" in roles  # geostationary always-on
+
+
+def test_hybrid_no_sar_when_cdse_returns_none():
+    result = _hybrid(scene=None)
+    assert result["sar_primary_available"] is False
+    assert all(im["role"] != "sar_primary" for im in result["images"])
+    assert any(im["role"] == "optical_context" for im in result["images"])
+    assert any(im["role"] == "conditions_backdrop" for im in result["images"])
+
+
+def test_hybrid_never_500_when_sar_errors():
+    sentinel = FakeSentinel(None)
+    sentinel.error = True  # search_scene raises
+    result = svc.resolve_hybrid_imagery(
+        WHEN,
+        bbox=BBOX,
+        sentinel_client=sentinel,
+        gibs_client=FakeGibs(gibs_payload()),
+        eumetsat_client=FakeEumetsat(eumetsat_payload()),
+    )
+    assert result["sar_primary_available"] is False
+    roles = [im["role"] for im in result["images"]]
+    assert "optical_context" in roles  # NASA still present despite SAR failure
+    assert "conditions_backdrop" in roles
+    assert result["available"] is True
+
+
+def test_hybrid_none_when_everything_unavailable():
+    result = svc.resolve_hybrid_imagery(
+        WHEN,
+        bbox=BBOX,
+        sentinel_client=FakeSentinel(None),
+        gibs_client=FakeGibs(None),
+        eumetsat_client=FakeEumetsat(None),
+    )
+    assert result["available"] is False
+    assert result["images"] == []
+    assert result["sar_primary_available"] is False
+    assert result["image_count"] == 0
+
+
+def test_hybrid_includes_geostationary_when_optical_absent():
+    # GIBS returns None (no browse tile) but the EUMETSAT backdrop still present.
+    result = svc.resolve_hybrid_imagery(
+        WHEN,
+        bbox=BBOX,
+        sentinel_client=FakeSentinel(None),
+        gibs_client=FakeGibs(None),
+        eumetsat_client=FakeEumetsat(eumetsat_payload()),
+    )
+    assert result["available"] is True
+    roles = [im["role"] for im in result["images"]]
+    assert "conditions_backdrop" in roles
+    assert "optical_context" not in roles
+
+
+def test_hybrid_route_returns_image_list(monkeypatch):
+    from fastapi import FastAPI
+    from fastapi.testclient import TestClient
+
+    from app.routers import imagery
+
+    fake = {
+        "available": True,
+        "bbox": [68.0, 17.0, 76.0, 23.0],
+        "center": {"lat": 20.0, "lon": 72.0},
+        "sar_recent_window_hours": 24.0,
+        "sar_primary_available": False,
+        "image_count": 2,
+        "images": [
+            {
+                "role": "optical_context",
+                "source": "gibs",
+                "acquisition_time": "2024-01-14T12:00:00Z",
+                "age_hours": 12.0,
+            },
+            {
+                "role": "conditions_backdrop",
+                "source": "eumetsat",
+                "acquisition_time": "2024-01-15T10:00:00Z",
+                "age_hours": 2.0,
+            },
+        ],
+    }
+    monkeypatch.setattr(imagery, "resolve_hybrid_imagery", lambda *a, **k: fake)
+    app = FastAPI()
+    app.include_router(imagery.router)
+    resp = TestClient(app).get("/api/imagery/hybrid")
+    assert resp.status_code == 200
+    body = resp.json()
+    assert isinstance(body["images"], list)
+    assert body["sar_primary_available"] is False
+    assert body["images"][0]["role"] == "optical_context"

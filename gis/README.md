@@ -168,8 +168,9 @@ python scripts/probe_gibs.py --when 2024-01-15T05:00:00Z --lat 20 --lon 72
 ```
 
 **Serve it:** the backend exposes `GET /api/imagery/current` (CDSE-first, GIBS
-fallback) and `GET /api/imagery/latest` (GIBS-only debug) — see
-`backend/app/services/imagery_resolver.py`.
+fallback), `GET /api/imagery/latest` (GIBS-only debug), and
+`GET /api/imagery/hybrid` (composite SAR + NASA browse + EUMETSAT backdrop) —
+see `backend/app/services/imagery_resolver.py`.
 
 > GIBS browse tiles are **visual context only**, not analysis-grade. Oil-spill
 > detection stays on Sentinel-1 SAR via CDSE. **No key is required** for the
