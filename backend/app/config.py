@@ -12,7 +12,18 @@ class Settings(BaseSettings):
     app_name: str = "Oil Spill Guardian API"
 
     # Comma-separated list of allowed CORS origins (frontend).
-    cors_origins: str = "http://localhost:5173"
+    # Task 5.1: allow the dev origin(s) only.
+    cors_origins: str = "http://localhost:3000,http://localhost:5173"
+
+    # JWT auth (Task 5.1). core.security falls back to the SECRET_KEY env var
+    # when jwt_secret_key is empty (keeps the /ws/live behaviour intact).
+    jwt_secret_key: str = ""
+    jwt_algorithm: str = "HS256"
+
+    # Demo operator login for POST /api/auth/login. No user table in the
+    # schema, so credentials live in .env - never commit real passwords.
+    operator_username: str = "operator"
+    operator_password: str = "guardian"
 
     # Async PostgreSQL URL (see docker-compose.yml postgres service).
     database_url: str = (

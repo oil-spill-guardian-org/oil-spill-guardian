@@ -27,7 +27,6 @@ alert generation should call.
 """
 from __future__ import annotations
 
-import os
 from typing import Any
 
 import jwt
@@ -42,31 +41,10 @@ manager = ConnectionManager()
 
 
 # -------------------------------------------------------------------- JWT auth
-def _jwt_secret() -> str:
-    """JWT signing/validation secret.
-
-    Resolution order: ``JWT_SECRET_KEY`` env (explicit ws secret) then
-    ``SECRET_KEY`` env (the app-wide secret from ``.env``, see
-    ``.env.example``). Empty when neither is configured — validated connections
-    are then impossible until an operator sets one, which is the safe default.
-    """
-    return os.getenv("JWT_SECRET_KEY") or os.getenv("SECRET_KEY") or ""
-
-
-def _jwt_algorithm() -> str:
-    return os.getenv("JWT_ALGORITHM", "HS256")
-
-
-def validate_token(token: str) -> dict[str, Any]:
-    """Validate a JWT supplied through the WebSocket query parameter.
-
-    Raises :class:`ValueError` when no secret is configured and
-    :class:`jwt.InvalidTokenError` for a missing/bad/expired token.
-    """
-    secret = _jwt_secret()
-    if not secret:
-        raise ValueError("JWT secret is not configured")
-    return jwt.decode(token, secret, algorithms=[_jwt_algorithm()])
+# Shared with the REST routers (Task 5.1) so every surface trusts the same
+# token/secret. ``validate_token`` raises ValueError (no secret) or
+# jwt.InvalidTokenError (missing/bad/expired) - WebSocket path keeps that.
+from ..core.security import validate_token
 
 
 # ----------------------------------------------------------- event publishers
