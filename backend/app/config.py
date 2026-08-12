@@ -34,6 +34,12 @@ class Settings(BaseSettings):
     cdse_client_id: str = ""
     cdse_client_secret: str = ""
     imagery_recent_window_hours: int = 48
+    # SAR freshness gate for the hybrid imagery resolver (`GET /api/imagery/hybrid`).
+    # A Sentinel-1 GRD/IW pass is the primary SAR layer only if its acquisition
+    # time is within this many hours of the query time; otherwise the resolver
+    # falls back to NASA GIBS browse (VIIRS/MODIS) + the EUMETSAT geostationary
+    # backdrop. Sentinel-1 revisit is sparse (days), so this is often exceeded.
+    sensor_recent_window_hours: int = 24
 
     # EOSDIS / NASA GIBS daily optical browse fallback (free, keyless defaults).
     gibs_layers: str = (
