@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="#14b8a6" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+  <!-- Anchor (teal-500) -->
+  <circle cx="12" cy="4.4" r="1.5"/>
+  <path d="M12 5.9 L12 19"/>
+  <path d="M7 9.2 L17 9.2"/>
+  <path d="M6 19 C6 15.5 18 15.5 18 19"/>
+  <path d="M4.5 19.4 L7.5 19.4"/>
+  <path d="M16.5 19.4 L19.5 19.4"/>
+</svg>

@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="#22d3ee" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+  <!-- Navigation buoy (cyan-400) -->
+  <ellipse cx="12" cy="17.8" rx="5" ry="2.8"/>
+  <path d="M9.2 17.8 L14.8 17.8"/>
+  <path d="M12 15.2 L12 8.2"/>
+  <path d="M12 8.2 C11 7.4 10.4 7.4 9.6 8"/>
+  <circle cx="12" cy="6.4" r="1.2"/>
+</svg>

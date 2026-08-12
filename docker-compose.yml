@@ -18,5 +18,27 @@ services:
       timeout: 5s
       retries: 10
 
+  backend:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    container_name: guardian_backend
+    environment:
+      REPLAY: "1"
+      DATABASE_URL: postgresql+asyncpg://guardian:guardian@postgres:5432/guardian
+      CORS_ORIGINS: http://localhost:5173,http://localhost:3000
+    ports:
+      - "8000:8000"
+    volumes:
+      - .:/app
+    depends_on:
+      postgres:
+        condition: service_healthy
+    command: >
+      sh -c "python scripts/create_tables.py &&
+             python scripts/build_scenarios.py &&
+             python scripts/prepare_offline_demo.py &&
+             uvicorn app.main:app --app-dir backend --host 0.0.0.0 --port 8000"
+
 volumes:
   pgdata:
