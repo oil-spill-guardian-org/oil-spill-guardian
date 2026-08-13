@@ -1,7 +1,7 @@
 # AI inference stack (Task 3.3 - segmentation model integration + fallback).
 # The V1 runtime uses the heuristic fallback as the default detector, so the
-# heaviest dependency (torch) is optional at load time and only needed once a
-# pretrained checkpoint is dropped into ai/models/.
+# heaviest dependency (torch/tensorflow) is optional at load time and only needed
+# once a pretrained checkpoint is dropped into ai/models/.
 
 numpy>=1.24
 scipy>=1.10
@@ -9,7 +9,12 @@ opencv-python-headless>=4.8   # percentile thresholding + morphological opening
 shapely>=2.0                  # polygon cleanup + georeferencing (affine)
 rasterio>=1.3                 # read persisted uint8 tiles (ai/models/tiles)
 
-# Optional, only required when a pretrained checkpoint is actually used:
-# torch>=2.0           (U-Net weights .pt/.pth)
-# tensorflow>=2.13     (best-effort .keras/.h5 legacy checkpoints)
-# kagglehub            (used by scripts/download_pretrained_model.sh)
+# Required for Keras-based checkpoint loading (the .h5 swap-in path):
+tensorflow>=2.13              # Keras backend; provides tf.keras.models.load_model
+
+# Optional, only required when a PyTorch checkpoint (.pt) is used:
+# torch>=2.0               (U-Net weights .pt/.pth)
+
+# Used by scripts/download_pretrained_model.sh to fetch the Kaggle dataset
+# and checkpoints.
+kagglehub

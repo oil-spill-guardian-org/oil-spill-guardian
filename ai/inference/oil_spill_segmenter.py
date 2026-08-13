@@ -324,6 +324,81 @@ class TorchSegmenter:
 
 
 # ---------------------------------------------------------------------------
+# KerasSegmenter: loads a pretrained TensorFlow-Keras U-Net checkpoint.
+# The community checkpoints for this domain ship as .h5 (256x256 RGB input);
+# we resize 512x512 tiles to 256x256 for prediction and back again.
+# ---------------------------------------------------------------------------
+try:
+    import tensorflow as tf  # noqa: F401 - lazy heavy import; required for KerasSegmenter
+except ImportError:  # pragma: no cover
+    tf = None  # type: ignore
+
+
+class KerasSegmenter:
+    """Loads a pretrained TensorFlow-Keras U-Net and predicts softmax probabilities.
+
+    The checkpoint at ai/models/sources/unet_final_model.h5 expects 256×256 RGB
+    input in [0, 1] with self-consistent normalisation (MODEL_MEAN=0.5, MODEL_STD=0.25).
+    """
+
+    name = "keras_unet"
+
+    def __init__(self, checkpoint: str | Path, *, n_channels: int = 3, n_classes: int = 5):
+        import numpy as np  # noqa: PLC0415
+
+        self.n_channels = n_channels
+        self.n_classes = n_classes
+        self.checkpoint = Path(checkpoint)
+
+        # Lazy load the Keras model; this keeps the module importable even if TF
+        # is not installed (the heuristic fallback still works in that case).
+        if tf is None:  # pragma: no cover
+            raise ImportError("tensorflow is required for KerasSegmenter")
+        self.model = tf.keras.models.load_model(str(self.checkpoint), compile=False)
+        logger.info("loaded Keras checkpoint %s (classes=%s)", self.checkpoint, n_classes)
+
+    def predict(self, prepared: np.ndarray) -> tuple[np.ndarray, float]:
+        """Predict on a prepared 512x512 float32 [0,1] 3-channel tile.
+
+        Parameters
+        ----------
+        prepared:
+            float32 array (H, W, C) in [0, 1] as produced by ``prepare()``.
+
+        Returns
+        -------
+        mask : np.ndarray
+            (512, 512) uint8 mask (255 = oil, 0 = background).
+        confidence : float
+            mean softmax probability of the positive (oil) class over the mask.
+        """
+        # Add batch dimension, resize from 512x512 to 256x256 for the checkpoint.
+        batched = tf.expand_dims(
+            tf.convert_to_tensor(prepared.astype(np.float32)), axis=0
+        )  # (1, 512, 512, 3)
+        resized = tf.image.resize(batched, size=(256, 256))  # (1, 256, 256, 3)
+        # Predict with the Keras model (5-class softmax).
+        proba = self.model(resized, training=False)  # (1, 256, 256, 5)
+        # Squeeze batch dim and extract the oil class (index 1) probability map.
+        proba = tf.squeeze(proba, axis=0)  # (256, 256, 5)
+        oil_prob = proba[:, :, 1]  # (256, 256)
+        # Resize the oil-probability map back to 512x512.
+        mask_prob = tf.image.resize(
+            oil_prob[..., tf.newaxis],
+            size=(512, 512),
+            method=tf.image.ResizeMethod.BILINEAR,
+        )[:, :, 0]  # (512, 512)
+        # Binarize at 0.5 and cast to uint8 0-255 using tf.cast.
+        mask = tf.cast(tf.greater_equal(mask_prob, 0.5), tf.uint8) * 255
+        # Compute confidence as mean positive-class probability over mask pixels.
+        mask_float = tf.cast(mask, tf.float32)
+        mean_prob = float(tf.reduce_mean(mask_float)) / 255.0  # normalize to 0-1
+        # Convert mask to numpy and return.
+        mask_np = mask.numpy()
+        return mask_np, mean_prob
+
+
+# ---------------------------------------------------------------------------
 # Facade used by the app / scripts
 # ---------------------------------------------------------------------------
 class Segmenter:
@@ -377,7 +452,16 @@ class Segmenter:
             )
             return cls(HeuristicSegmenter())
 
+        # Try Keras (.h5/.keras) first, then PyTorch (.pt).
+        ext = path.suffix.lower()
         try:
+            if ext in (".h5", ".keras"):
+                model = KerasSegmenter(
+                    path,
+                    n_channels=n_channels,
+                    n_classes=n_classes,
+                )
+                return cls(model)
             model = TorchSegmenter(
                 path,
                 n_channels=n_channels,
