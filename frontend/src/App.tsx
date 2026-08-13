@@ -2,6 +2,7 @@ import { BrowserRouter, Routes, Route } from 'react-router-dom'
 import { useEffect, useState } from 'react'
 import axios from 'axios'
 import Navbar from './components/Navbar'
+import { useWebSocket } from './hooks/useWebSocket'
 import Dashboard from './pages/Dashboard'
 import MapView from './pages/MapView'
 import Alerts from './pages/Alerts'
@@ -113,6 +114,12 @@ function AuthGuard({
 }
 
 function App() {
+  // Mount the live feed for the whole app: connects /ws/live?token=<jwt>,
+  // auto-reconnects with backoff, and fans events into the app store
+  // (Task 6.2). Return value is intentionally unused — health is mirrored into
+  // connectionStore, which the Navbar already reads.
+  useWebSocket()
+
   return (
     <BrowserRouter>
       <AlertsToast />
