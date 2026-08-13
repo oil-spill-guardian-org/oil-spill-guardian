@@ -166,7 +166,7 @@ def predict_for_scene(
     tile_path, tile_meta = _find_or_build_tile(letter, scene_id, lat, lon)
     bounds = _tile_bounds(lat, lon)
 
-    segmenter = Segmenter.load()
+    segmenter = Segmenter.load(checkpoint="ai/models/sources/unet_final_model.h5")
     pred = segmenter.predict(None, bounds, tile_path=tile_path, scene_id=scene_id)
 
     MASKS_DIR.mkdir(parents=True, exist_ok=True)
