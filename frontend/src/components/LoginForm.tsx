@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 
 const LoginForm = () => {
-  const [email, setEmail] = useState('')
+  const [username, setUsername] = useState('')
   const [password, setPassword] = useState('')
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -19,7 +19,7 @@ const LoginForm = () => {
         headers: {
           'Content-Type': 'application/json',
         },
-        body: JSON.stringify({ email, password }),
+        body: JSON.stringify({ username, password }),
       })
 
       if (!response.ok) {
@@ -29,8 +29,10 @@ const LoginForm = () => {
       }
 
       const data = await response.json()
-      // Store token in localStorage
-      const token = data.access_token
+      // Store the token for BOTH the API/WebSocket client (oil_spill_guardian_token)
+      // and the auth route guard ('token').
+      const token = data.token
+      localStorage.setItem('oil_spill_guardian_token', token)
       localStorage.setItem('token', token)
       navigate('/')
     } catch (err) {
@@ -54,17 +56,17 @@ const LoginForm = () => {
 
         <form onSubmit={handleLogin} className="space-y-4">
           <div>
-            <label htmlFor="email" className="block text-sm font-medium text-slate-300 mb-2">
-              Email
+            <label htmlFor="username" className="block text-sm font-medium text-slate-300 mb-2">
+              Username
             </label>
             <input
-              id="email"
-              type="email"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
+              id="username"
+              type="text"
+              value={username}
+              onChange={(e) => setUsername(e.target.value)}
               required
               className="w-full px-3 py-2 border border-slate-700 rounded-lg bg-slate-800/50 text-slate-100 placeholder-slate-500 focus:outline-none focus:border-slate-400 transition-colors"
-              placeholder="operator@oilspill.local"
+              placeholder="operator"
             />
           </div>
 

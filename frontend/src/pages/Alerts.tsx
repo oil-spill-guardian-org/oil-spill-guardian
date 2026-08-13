@@ -453,6 +453,12 @@ function Alerts() {
             className="rounded-lg border border-slate-700 bg-navy-950 px-3 py-2 text-sm text-slate-200 focus:outline-none"
           >
             <option value="all">All statuses</option>
+            <option value="open">Open</option>
+            <option value="acknowledged">Acknowledged</option>
+            <option value="dismissed">Dismissed</option>
+          </select>
+        </div>
+      </section>
 
       {/* Alert table */}
       <section className="panel mt-6 overflow-hidden p-0">

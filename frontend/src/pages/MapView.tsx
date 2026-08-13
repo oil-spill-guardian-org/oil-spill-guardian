@@ -126,7 +126,7 @@ function MapView() {
                     }
                     onSelect={
                       alert.mmsi != null
-                        ? () => setSelectedMmsi(alert.mmsi)
+                        ? () => setSelectedMmsi(alert.mmsi ?? null)
                         : undefined
                     }
                   />
