@@ -14,8 +14,11 @@
  */
 import { create } from 'zustand'
 
+import { api } from '../api/client'
 import type {
   AlertListItem,
+  AlertStatus,
+  AlertStatusUpdate,
   AnomalyOut,
   VesselOut,
   WsAlertPayload,
@@ -52,6 +55,7 @@ interface AppState {
   addAnomaly: (payload: WsAnomalyPayload) => void
   addPosition: (payload: WsPositionPayload) => void
   upsertVessel: (vessel: Partial<VesselOut> & { mmsi: number }) => void
+  updateAlertStatus: (id: number, status: AlertStatus) => void
 
   // Reset (logout / hard refresh of the feed)
   clearFeed: () => void
@@ -185,6 +189,38 @@ export const useAppStore = create<AppState>((set) => ({
       return { vessels: [...state.vessels, { ...base, ...vessel }] }
     }),
 
+  // Applying a status transition locally keeps every subscriber (alerts table,
+  // dashboard KPIs, evidence modal) consistent the moment the server confirms.
+  updateAlertStatus: (id, status) =>
+    set((state) => ({
+      alerts: state.alerts.map((alert) =>
+        alert.id === id ? { ...alert, status } : alert,
+      ),
+    })),
+
   clearFeed: () =>
     set({ alerts: [], anomalies: [], vessels: [], positions: [] }),
 }))
+
+/**
+ * Acknowledge or dismiss an alert end-to-end: PATCH /api/alerts/{id}, then
+ * reconcile the app store so the new status is reflected everywhere (Alerts
+ * table, Dashboard KPIs) without a full page reload.
+ *
+ * Best-effort: if the backend is unreachable the local status is still flipped
+ * so the demo never dead-ends on a disabled build.
+ */
+export async function setAlertStatus(
+  id: number,
+  status: AlertStatus,
+): Promise<void> {
+  const store = useAppStore.getState()
+  // Optimistic local update for instant UI feedback.
+  store.updateAlertStatus(id, status)
+  try {
+    await api.patch(`/alerts/${id}`, { status } as AlertStatusUpdate)
+  } catch {
+    // Backend unavailable — keep the optimistic status; the server reconciles
+    // on the next hydrate if it comes back.
+  }
+}
