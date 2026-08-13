@@ -179,3 +179,29 @@
     opacity: 0;
   }
 }
+
+/* ------------------------------------------------------------------ */
+/* Task 9.3 — pulsing vessel CircleMarker (react-leaflet)              */
+/* CircleMarkers render as an SVG <path>; a radar-style pulse is drawn */
+/* by breathing the stroke width + fill opacity on anomalous vessels.  */
+/* The class is applied per-marker via `pathOptions.className`, so new */
+/* alerts simply flip the class on and the marker starts pulsing.      */
+/* ------------------------------------------------------------------ */
+.leaflet-vessel-pulse {
+  animation: osg-vessel-pulse 1.8s ease-in-out infinite;
+  will-change: stroke-width, opacity;
+}
+
+@keyframes osg-vessel-pulse {
+  0%,
+  100% {
+    stroke-width: 3;
+    fill-opacity: 0.7;
+    opacity: 1;
+  }
+  50% {
+    stroke-width: 9;
+    fill-opacity: 0.35;
+    opacity: 0.55;
+  }
+}
