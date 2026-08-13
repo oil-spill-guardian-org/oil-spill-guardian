@@ -183,6 +183,8 @@ export interface SeverityCount {
 export interface StatsOut {
   anomalies_per_day: DayCount[]
   spills_by_region: RegionCount[]
+  confidence_histogram?: HistogramBin[]
+  alerts_by_severity?: SeverityCount[]
 }
 
 // ---------------------------------------------------------------------------

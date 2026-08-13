@@ -205,3 +205,29 @@
     opacity: 0.55;
   }
 }
+
+/* ------------------------------------------------------------------ */
+/* Task 9.2 — LiveFeedToast slide-in                                   */
+/* Each toast is a fresh element on mount, so a one-shot keyframe runs  */
+/* exactly once when it enters the bottom-right stack.                 */
+/* ------------------------------------------------------------------ */
+.osg-toast-in {
+  animation: osg-toast-in 0.34s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+@keyframes osg-toast-in {
+  from {
+    transform: translateX(110%);
+    opacity: 0;
+  }
+  to {
+    transform: translateX(0);
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .osg-toast-in {
+    animation: none;
+  }
+}
