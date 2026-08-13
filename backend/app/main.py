@@ -15,7 +15,21 @@ from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from .config import settings
-from .routers import alerts, anomalies, auth, drift, eumetsat, forecast, health, imagery, scenes, ws
+from .routers import (
+    alerts,
+    anomalies,
+    auth,
+    drift,
+    eumetsat,
+    forecast,
+    health,
+    imagery,
+    scenes,
+    spills,
+    stats,
+    vessels,
+    ws,
+)
 from .core.logging import configure_logging
 from .db import create_all
 from .routers import settings as settings_router

@@ -1,0 +1,36 @@
+# Keep the Docker build context lean and free of local-only data.
+
+# Git / IDE
+.git
+.gitignore
+.dockerignore
+.vscode
+.idea
+.DS_Store
+Thumbs.db
+
+# Node / frontend build output
+node_modules
+frontend/node_modules
+frontend/dist
+dist
+build
+
+# Python
+__pycache__
+*.pyc
+*.pyo
+.venv
+venv
+.pytest_cache
+.ruff_cache
+
+# Env (never ship secrets into the image; the committed .env.example stays)
+.env
+.env.*.local
+!.env.example
+
+# Local heavy data / scene cache / logs
+gis/scenes
+*.log
+ai/models

@@ -90,9 +90,8 @@ function AnomalyChart({ mmsi, anomalyAt, anomalyLabel }: AnomalyChartProps) {
     // Scan from the end (most recent) for the first point at-or-after target
     // so the line marks exactly when the anomaly fired.
     for (let i = points.length - 1; i >= 0; i -= 1) {
-      const t = points[i].recorded_at
-        ? new Date(points[i].recorded_at).getTime()
-        : null
+      const raw = points[i].recorded_at
+      const t = raw ? new Date(raw).getTime() : null
       if (t === null) continue
       if (t >= target) return i
     }
