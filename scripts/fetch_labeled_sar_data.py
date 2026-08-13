@@ -1,173 +1,195 @@
-"""Fetch the Kaggle 'Oil Spill Detection Dataset' and cache labeled tiles
-for Task 3.4 evaluation (IoU, Dice, precision, recall, example grid).
+"""Fetch a labeled SAR oil-spill segmentation dataset and build the Task 3.4
+evaluation layout (IoU, Dice, precision, recall, example grid).
 
 This script:
-1. Uses the Kaggle API token (KAGGLE_API_TOKEN env var) to download the dataset.
-2. Extracts images and ground-truth masks into ai/models/labels/ (gitignored).
-3. Produces a simple CSV annotation file so 3.4 can compute real metrics.
-4. Falls back gracefully if the token is missing or the download fails.
-"""
+1. Uses the Kaggle API token (``KAGGLE_API_TOKEN`` env var, KGAT_...) to
+   download the *Mediterranean SAR oil-spill benchmark* (a 5-class, 1250x650
+   GRD, VV-polarised SAR segmentation set; Kaggle mirror ``nabilsherif/oil-spill``).
+2. Uses its **test split** (110 tiles, untouched by training here) to build the
+   canonical eval layout the 3.4 notebook consumes:
 
+       ai/models/eval/
+           images/        # 512x512 grayscale uint8 (model-input aligned)
+           masks/         # 512x512 binary uint8, 255 = oil class (cyan in source)
+           split.json     # test split + semantics metadata
+
+3. Falls back gracefully if the token is missing or the download fails.
+
+Notes
+-----
+- The source masks are 5-class colour-coded maps with the Krestininis et al.
+  palette: oil = cyan, look-alike = red, land = green, ship = brown, sea = black.
+  Only the oil class is extracted (matches the segmenter's ``OIL_CLASS_INDEX=1``).
+- Class-index 1 == oil is the shared contract with the pretrained U-Net and the
+  v1 heuristic, so the metrics computed by the 3.4 notebook are directly
+  comparable between detector paths.
+"""
 from __future__ import annotations
 
-import csv
+import json
 import os
 import pathlib
 import subprocess
 import sys
-from typing import List, Tuple
+import tempfile
 
-# Ensure the Kaggle token is available.
-# Priority: env var > ~/.kaggle/access_token > ~/.kaggle/kaggle.json
-_KAGGLE_TOKEN = os.environ.get("KAGGLE_API_TOKEN")
-if not _KAGGLE_TOKEN:
-    access = pathlib.Path.home() / ".kaggle" / "access_token"
-    if access.exists():
-        _KAGGLE_TOKEN = access.read_text().strip()
-        print("[fetch_labeled_sar_data] Using KAGGLE_ACCESS_TOKEN file.")
-if not _KAGGLE_TOKEN:
-    legacy = pathlib.Path.home() / ".kaggle" / "kaggle.json"
-    if legacy.exists():
-        print("[fetch_labeled_sar_data] Legacy kaggle.json found; "
-              "using KAGGLE_API_TOKEN env var preferred.")
-        _KAGGLE_TOKEN = os.environ.get("KAGGLE_API_TOKEN")
-if not _KAGGLE_TOKEN:
-    print("[fetch_labeled_sar_data] No KAGGLE_API_TOKEN found; skipping dataset fetch.")
-    sys.exit(0)
+# The Kaggle mirror of the Mediterranean SAR oil-spill segmentation benchmark.
+# (The original ``oil-spill-detection`` competition handle requires accepting
+# its rules in the browser; this public dataset mirror does not.)
+DATASET_HANDLE = "nabilsherif/oil-spill"
 
-# Ensure the Kaggle config references the token.
-kaggle_cfg = pathlib.Path.home() / ".kaggle" / "kaggle.json"
-if not kaggle_cfg.exists():
-    kaggle_cfg.parent.mkdir(parents=True, exist_ok=True)
-    token = os.environ.get("KAGGLE_API_TOKEN") or _KAGGLE_TOKEN or ""
-    kaggle_cfg.write_text(token)
+# Only the test split is used for evaluation (no train leakage).
+SPLIT = "test"
 
-DATA_DIR = pathlib.Path("ai/models/labels")
-DATA_DIR.mkdir(parents=True, exist_ok=True)
+# Model-aligned tile size (matches ai/inference/preprocess_sar.MODEL_INPUT_SIZE).
+TILE_SIZE = 512
 
-# The Kaggle competition/dataset handle for the Oil Spill Detection dataset.
-_COMPETITION_HANDLE = "oil-spill-detection"
+# Oil class colour in the 5-class mask palette (BGR, cv2 convention).
+OIL_BGR = (255, 255, 0)
+
+EVAL_DIR = pathlib.Path("ai/models/eval")
+IMAGES_DIR = EVAL_DIR / "images"
+MASKS_DIR = EVAL_DIR / "masks"
 
 
-def _run_kaggle(command: List[str]) -> subprocess.CompletedProcess:
-    """Run a kaggle command with the authenticated token."""
-    env = os.environ.copy()
-    env["KAGGLE_USERNAME"] = ""  # suppressed in logs
-    env["KAGGLE_KEY"] = os.environ.get("KAGGLE_API_TOKEN") or _KAGGLE_TOKEN or ""
+def _token() -> str | None:
+    """Return the Kaggle API token from env, or ``None``."""
+    return os.environ.get("KAGGLE_API_TOKEN")
+
+
+def _run_kaggle(args: list[str]) -> subprocess.CompletedProcess:
+    """Run the ``kaggle`` CLI with the active access token inherited from env.
+
+    Deliberately does NOT set KAGGLE_USERNAME/KAGGLE_KEY: the modern KGAT_ token
+    is passed straight through as ``KAGGLE_API_TOKEN``, which the CLI resolves
+    via its access-token auth path.
+    """
     return subprocess.run(
-        ["kaggle"] + command,
-        env=env,
+        ["kaggle"] + args,
+        env=os.environ.copy(),
         capture_output=True,
         text=True,
     )
 
 
-def download_dataset() -> Tuple[bool, str]:
-    """Download the Oil Spill Detection Dataset images and masks.
-
-    Returns
-    -------
-    (success, message) : tuple
-        success is True if the download and extraction completed.
-    """
-    print(f"[fetch_labeled_sar_data] Downloading {_COMPETITION_HANDLE} ...")
-    result = _run_kaggle(["competitions", "download", _COMPETITION_HANDLE])
+def download_dataset(workdir: pathlib.Path) -> bool:
+    """Download + extract the dataset into ``workdir``. Returns success."""
+    print(f"[fetch_labeled_sar_data] Downloading {DATASET_HANDLE} ...")
+    result = _run_kaggle(["datasets", "download", "-d", DATASET_HANDLE, "-p", str(workdir)])
     if result.returncode != 0:
-        print(f"[fetch_labeled_sar_data] Kaggle download failed: {result.stderr}")
-        # Try as a dataset instead of competition.
-        result = _run_kaggle(["datasets", "download", _COMPETITION_HANDLE])
-        if result.returncode != 0:
-            print(f"[fetch_labeled_sar_data] Dataset download also failed: {result.stderr}")
-            return False, result.stderr
-    # The download creates a .zip file in the current working directory.
-    zip_path = pathlib.Path(_COMPETITION_HANDLE + ".zip")
-    if not zip_path.exists():
-        print("[fetch_labeled_sar_data] Downloaded file not found.")
-        return False, "downloaded file missing"
-    print(f"[fetch_labeled_sar_data] Extracting {zip_path.name} ...")
-    subprocess.run(["unzip", "-o", str(zip_path)], check=True, capture_output=True)
-    zip_path.unlink()  # remove the zip to keep the workspace clean
-    return True, "ok"
+        print(f"[fetch_labeled_sar_data] Kaggle download failed:\n{result.stderr}")
+        return False
+    zips = sorted(workdir.glob("*.zip"))
+    if not zips:
+        print("[fetch_labeled_sar_data] No .zip produced by the download.")
+        return False
+    print(f"[fetch_labeled_sar_data] Extracting {zips[0].name} ...")
+    extract = subprocess.run(
+        ["python", "-c",
+         "import sys, zipfile; zipfile.ZipFile(sys.argv[1]).extractall(sys.argv[2])",
+         str(zips[0]), str(workdir)],
+        capture_output=True,
+        text=True,
+    )
+    if extract.returncode != 0:
+        print(f"[fetch_labeled_sar_data] Extraction failed:\n{extract.stderr}")
+        return False
+    zips[0].unlink()
+    return True
 
 
-def _find_masks(extracted_dir: pathlib.Path) -> List[pathlib.Path]:
-    """Find mask PNGs in the extracted dataset directory."""
-    masks: List[pathlib.Path] = []
-    for root, _dirs, files in os.walk(extracted_dir):
-        for f in files:
-            if f.lower().endswith(".png"):
-                masks.append(pathlib.Path(root) / f)
-    return masks
+def _split_dirs(workdir: pathlib.Path) -> tuple[pathlib.Path, pathlib.Path]:
+    """Return ``(images_dir, masks_dir)`` for the eval split."""
+    for root in workdir.rglob("*"):
+        if root.name == "images" and SPLIT in str(root):
+            images = root
+            masks = root.parent / "labels"
+            if masks.is_dir():
+                return images, masks
+    raise FileNotFoundError(
+        f"could not locate {SPLIT}/images + {SPLIT}/labels under {workdir}"
+    )
 
 
-def _corresponding_image(mask_path: pathlib.Path, extracted_dir: pathlib.Path) -> pathlib.Path | None:
-    """Find the image that corresponds to a mask (same basename, .jpg or .png)."""
-    stem = mask_path.stem
-    for ext in (".jpg", ".png", ".tif"):
-        img = mask_path.parent / (stem + ext)
-        if img.exists():
-            return img
-    return None
+def _oil_mask(mask_path: pathlib.Path) -> "object":
+    """Load a 5-class colour mask and return the binary oil-class mask (0/255)."""
+    import cv2
+    import numpy as np
+
+    msk = cv2.imread(str(mask_path), cv2.IMREAD_COLOR)
+    if msk is None:
+        raise ValueError(f"unreadable mask: {mask_path}")
+    return np.all(msk == np.array(OIL_BGR, dtype=np.uint8), axis=2).astype(np.uint8) * 255
 
 
-def write_annotations(annotation_path: pathlib.Path, records: List[dict]) -> None:
-    """Write a CSV annotation file for Task 3.4 evaluation."""
-    fieldnames = ["image_path", "mask_path", "image_width", "image_height", "has_slick"]
-    with open(annotation_path, "w", newline="") as f:
-        writer = csv.DictWriter(f, fieldnames=fieldnames)
-        writer.writeheader()
-        for rec in records:
-            writer.writerow(rec)
+def build_eval_layout(workdir: pathlib.Path) -> list[str]:
+    """Convert the extracted test split into the canonical eval layout."""
+    import cv2
+
+    images_src, masks_src = _split_dirs(workdir)
+    IMAGES_DIR.mkdir(parents=True, exist_ok=True)
+    MASKS_DIR.mkdir(parents=True, exist_ok=True)
+
+    pairs = sorted(images_src.glob("*.jpg"))
+    built: list[str] = []
+    for i, ip in enumerate(pairs, 1):
+        mp = masks_src / (ip.stem + ".png")
+        if not mp.exists():
+            print(f"[fetch_labeled_sar_data] no mask for {ip.name}; skipping")
+            continue
+        img = cv2.imread(str(ip), cv2.IMREAD_GRAYSCALE)
+        oil = _oil_mask(mp)
+        img512 = cv2.resize(img, (TILE_SIZE, TILE_SIZE), interpolation=cv2.INTER_AREA)
+        oil512 = cv2.resize(oil, (TILE_SIZE, TILE_SIZE), interpolation=cv2.INTER_NEAREST)
+        name = f"{i:04d}.png"
+        cv2.imwrite(str(IMAGES_DIR / name), img512)
+        cv2.imwrite(str(MASKS_DIR / name), oil512)
+        built.append(name)
+
+    split = {
+        "name": "mediterranean-sar-oil-spill-krestininis",
+        "source": f"kaggle:{DATASET_HANDLE}",
+        "split": SPLIT,
+        "size": TILE_SIZE,
+        "oil_bgr": list(OIL_BGR),
+        "image_ext": "png",
+        "mask_ext": "png",
+        "mask_semantics": "oil class only (cyan in source 5-class map), 0/255",
+        "test": built,
+    }
+    (EVAL_DIR / "split.json").write_text(json.dumps(split, indent=2), encoding="utf-8")
+    return built
 
 
 def main() -> None:
-    success, message = download_dataset()
-    if not success:
-        print(f"[fetch_labeled_sar_data] Dataset download skipped: {message}")
-        print("[fetch_labeled_sar_data] Set KAGGLE_API_TOKEN and ensure the "
-              "Kaggle CLI is configured to run this manually.")
+    if not _token():
+        print("[fetch_labeled_sar_data] No KAGGLE_API_TOKEN set; skipping dataset fetch.")
+        print("[fetch_labeled_sar_data]   set KAGGLE_API_TOKEN=<KGAT_...> then re-run.")
         sys.exit(0)
 
-    extracted = pathlib.Path(_COMPETITION_HANDLE)
-    if not extracted.is_dir():
-        print("[fetch_labeled_sar_data] Extracted directory not found.")
+    try:
+        import cv2  # noqa: F401 - hard dependency for the conversion
+    except ImportError:
+        print("[fetch_labeled_sar_data] opencv (cv2) is required; "
+              "install with: pip install -r ai/requirements.txt")
         sys.exit(0)
 
-    masks = _find_masks(extracted)
-    print(f"[fetch_labeled_sar_data] Found {len(masks)} mask files.")
-
-    records: List[dict] = []
-    for mask_path in masks:
-        img = _corresponding_image(mask_path, extracted)
-        if img is None:
-            print(f"[fetch_labeled_sar_data] No image found for {mask_path.name}; skipping.")
-            continue
-        # Read image dimensions via PIL or stb; use a simple approach:
-        from PIL import Image
+    with tempfile.TemporaryDirectory(prefix="oil-spill-ds-") as td:
+        workdir = pathlib.Path(td)
+        if not download_dataset(workdir):
+            print("[fetch_labeled_sar_data] Dataset download skipped (offline / token?).")
+            sys.exit(0)
         try:
-            with Image.open(img) as im:
-                w, h = im.size
-        except Exception:
-            w, h = 0, 0
-        records.append({
-            "image_path": str(img),
-            "mask_path": str(mask_path),
-            "image_width": w,
-            "image_height": h,
-            "has_slick": True,
-        })
+            built = build_eval_layout(workdir)
+        except FileNotFoundError as exc:
+            print(f"[fetch_labeled_sar_data] {exc}")
+            sys.exit(0)
 
-    ann_path = DATA_DIR / "annotations.csv"
-    write_annotations(ann_path, records)
-    print(f"[fetch_labeled_sar_data] Wrote {len(records)} annotations to {ann_path}")
-
-    # Move extracted images/masks into the persistent labeled dir.
-    for p in extracted.rglob("*"):
-        if p.is_file():
-            dest = DATA_DIR / p.name
-            # Avoid overwrites; prefix with scenario letter if needed.
-            p.rename(dest)
-    print(f"[fetch_labeled_sar_data] Cached images/masks into {DATA_DIR}")
+    if not built:
+        print("[fetch_labeled_sar_data] No tiles built.")
+        sys.exit(0)
+    print(f"[fetch_labeled_sar_data] Built {len(built)} test tiles -> {EVAL_DIR}")
+    print(f"[fetch_labeled_sar_data] Layout ready for ai/notebooks/evaluate_model.ipynb")
 
 
 if __name__ == "__main__":

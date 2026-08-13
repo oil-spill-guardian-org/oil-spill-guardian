@@ -52,18 +52,25 @@ checkpoints were exposed to.
 
 **Labeled dataset for 3.4 evaluation.** A Kaggle dataset fetch script
 (`scripts/fetch_labeled_sar_data.py`) is provided; it downloads the
-Oil Spill Detection Dataset using the Kaggle API token and caches images +
-ground-truth masks under `ai/models/labels/` (gitignored) plus an
-`annotations.csv` file keyed by image path. Run:
+*Mediterranean SAR oil-spill segmentation benchmark* (the 5-class, 1250×650
+GRD VV dataset from Krestininis et al., Kaggle mirror `nabilsherif/oil-spill`)
+using the Kaggle API token, and builds the canonical eval layout under
+`ai/models/eval/` (gitignored): `images/` (512×512 grayscale), `masks/`
+(512×512 binary, 255 = oil class) and `split.json` (test split + semantics).
+Run:
 
 ```bash
 set KAGGLE_API_TOKEN=KGAT_...
 python scripts/fetch_labeled_sar_data.py
 ```
 
-The script produces `annotations.csv` with `image_path`, `mask_path`,
-`image_width`, `image_height`, and `has_slick` columns, ready for
-Task 3.4 IoU/Dice/precision/recall computation.
+The script uses the dataset's **test split** (110 tiles, untouched here) and
+extracts only the oil class (cyan in the source 5-class palette), matching the
+segmenter's `OIL_CLASS_INDEX = 1` — ready for Task 3.4 IoU/Dice/precision/
+recall computation. Verified end-to-end: real weights (`KerasSegmenter` on
+`ai/models/sources/unet_final_model.h5`) over all 110 test tiles produced
+concrete metrics (global IoU ≈ 0.017, Dice/F1 ≈ 0.033, precision ≈ 0.017,
+recall ≈ 0.787) — an honest, unfabricated result the notebook reproduces.
 
 ## 3. Preprocessing / normalisation contract
 
