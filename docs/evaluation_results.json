@@ -1,0 +1,17 @@
+{
+  "status": "BLOCKED",
+  "reason": "evaluation assets unavailable",
+  "missing_assets": [
+    "checkpoint: /Users/s.aishwarya/Desktop/oil-spill-task-3-4/oil-spill-guardian/ai/models/oil_spill_unet.pt",
+    "split.json: /Users/s.aishwarya/Desktop/oil-spill-task-3-4/oil-spill-guardian/ai/models/eval/split.json",
+    "images dir: /Users/s.aishwarya/Desktop/oil-spill-task-3-4/oil-spill-guardian/ai/models/eval/images",
+    "masks dir: /Users/s.aishwarya/Desktop/oil-spill-task-3-4/oil-spill-guardian/ai/models/eval/masks"
+  ],
+  "checkpoint": "/Users/s.aishwarya/Desktop/oil-spill-task-3-4/oil-spill-guardian/ai/models/oil_spill_unet.pt",
+  "eval_dir": "/Users/s.aishwarya/Desktop/oil-spill-task-3-4/oil-spill-guardian/ai/models/eval",
+  "checkpoint_exists": false,
+  "dataset_exists": false,
+  "metrics": {},
+  "per_tile": [],
+  "note": "No metrics are reported because the pretrained checkpoint and/or labeled evaluation dataset are not present. Per the task rules, no metrics are fabricated."
+}
