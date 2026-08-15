@@ -20,7 +20,14 @@ if str(BACKEND_DIR) not in sys.path:
 # Must be set before importing app modules so lifespan skips the live ingestor.
 os.environ.setdefault("REPLAY", "1")
 
+from app.db.session import SessionLocal
 from app.services.ais_ingestor import ingest_message
+from app.services.replay import load_replay_control
+
+# How often the replay loop re-reads REPLAY_SPEED / REPLAY_PAUSED from
+# app_settings so presenter changes from the Timeline page (Task 6.7) apply
+# almost immediately.
+CONTROL_TICK_SECONDS = 0.25
 
 DEFAULT_LOG = Path(__file__).resolve().parent / "data" / "ais_log.jsonl"
 SCENARIOS_DIR = Path(__file__).resolve().parent / "data" / "scenarios"
@@ -84,6 +91,37 @@ async def _call_api(url: str):
         return r.json()
 
 
+async def _live_control() -> tuple[float | None, bool]:
+    """Presenter transport state from app_settings (speed or None, paused)."""
+    async with SessionLocal() as session:
+        control = await load_replay_control(session)
+    return control.speed, control.paused
+
+
+async def _await_control_sleep(delta_sec: float, fallback_speed: float) -> None:
+    """Sleep ``delta_sec`` of *replay time* at the live speed, honouring pause.
+
+    Re-reads REPLAY_SPEED / REPLAY_PAUSED every tick so the presenter clicking
+    1x/2x/4x/8x or pausing from the Timeline page changes the cadence live.
+    While paused the loop holds (and keeps re-checking) so nothing is ingested.
+    """
+    if delta_sec <= 0:
+        return
+    while True:
+        live_speed, paused = await _live_control()
+        if paused:
+            await asyncio.sleep(CONTROL_TICK_SECONDS)
+            continue
+        effective = live_speed if live_speed is not None else fallback_speed
+        target = delta_sec / effective
+        if target <= CONTROL_TICK_SECONDS:
+            if target > 0:
+                await asyncio.sleep(target)
+            return
+        await asyncio.sleep(CONTROL_TICK_SECONDS)
+        delta_sec -= CONTROL_TICK_SECONDS * effective
+
+
 async def replay(
     path: Path, speed: float, api_base: str, trigger_dt: datetime | None = None
 ) -> None:
@@ -111,9 +149,9 @@ async def replay(
             first_ts = ts
         if prev_ts is not None and ts is not None:
             delta_sec = max(0.0, (ts - prev_ts).total_seconds())
-            sleep_sec = delta_sec / speed
-            if sleep_sec > 0:
-                await asyncio.sleep(sleep_sec)
+            # Paced at the live REPLAY_SPEED from app_settings (Task 6.7);
+            # honours the presenter's pause without dropping the delta.
+            await _await_control_sleep(delta_sec, speed)
         prev_ts = ts
 
         try:

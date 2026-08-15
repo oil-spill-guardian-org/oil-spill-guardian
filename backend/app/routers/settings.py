@@ -19,6 +19,12 @@ from ..repositories.anomaly_repo import RULES_KEY
 from ..schemas.settings import SettingsOut, SettingsUpdate
 from ..services.anomaly_detector import ANOMALY_RULES
 from ..services.confidence import ALERT_CONFIDENCE_CUTOFF_KEY, load_alert_cutoff
+from ..services.replay import (
+    REPLAY_PAUSED_KEY,
+    REPLAY_SPEED_KEY,
+    load_replay_paused,
+    load_replay_speed,
+)
 
 router = APIRouter(
     prefix="/api/settings",
@@ -41,7 +47,12 @@ async def get_settings(db: DbSession) -> SettingsOut:
                 except (TypeError, ValueError):
                     continue
     cutoff = await load_alert_cutoff(db)
-    return SettingsOut(anomaly_rules=merged, confidence_cutoff=round(cutoff, 4))
+    return SettingsOut(
+        anomaly_rules=merged,
+        confidence_cutoff=round(cutoff, 4),
+        replay_speed=await load_replay_speed(db),
+        replay_paused=await load_replay_paused(db),
+    )
 
 
 async def _upsert(db: AsyncSession, key: str, value) -> None:
@@ -64,4 +75,8 @@ async def put_settings(body: SettingsUpdate, db: DbSession) -> SettingsOut:
         await _upsert(db, RULES_KEY, values)
     if body.confidence_cutoff is not None:
         await _upsert(db, ALERT_CONFIDENCE_CUTOFF_KEY, body.confidence_cutoff)
+    if body.replay_speed is not None:
+        await _upsert(db, REPLAY_SPEED_KEY, body.replay_speed)
+    if body.replay_paused is not None:
+        await _upsert(db, REPLAY_PAUSED_KEY, body.replay_paused)
     return await get_settings(db)
