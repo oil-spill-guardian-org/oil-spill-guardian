@@ -1,14 +1,273 @@
+/**
+ * Statistics (Task 6.7) — GET /api/stats rendered 1:1 with Chart.js v4.
+ *
+ * Every number on this page comes straight from the aggregate endpoint, so the
+ * charts always match the database exactly:
+ *
+ *   anomalies_per_day   -> bar (last 14 days)
+ *   spills_by_region    -> bar (demo-box grid cells R0_C0..R3_C3)
+ *   confidence_histogram-> bar (10 bins of 0..1)
+ *   alerts_by_severity  -> doughnut (teal/amber/red severity palette)
+ *
+ * No client-side fabrication — if the endpoint returns nothing, the page shows
+ * an explicit empty state instead of inventing bars.
+ */
+import { useCallback, useEffect, useMemo, useState } from 'react'
+import {
+  Chart as ChartJS,
+  CategoryScale,
+  LinearScale,
+  BarElement,
+  ArcElement,
+  Tooltip,
+  Legend,
+  type ChartOptions,
+  type ChartData,
+} from 'chart.js'
+import { Bar, Doughnut } from 'react-chartjs-2'
 import PagePlaceholder from '../components/PagePlaceholder'
+import EmptyState from '../components/EmptyState'
+import ErrorToast from '../components/ErrorToast'
+import palette from '../styles/theme'
+import { api } from '../api/client'
+import type {
+  StatsOut,
+  DayCount,
+  RegionCount,
+  HistogramBin,
+  SeverityCount,
+} from '../api/types'
 
-const STAT_BARS = [
-  { label: 'Spill-like anomalies', value: '42', pct: '100', tone: 'bg-red-500' },
-  { label: 'AIS gaps', value: '23', pct: '55', tone: 'bg-amber-400' },
-  { label: 'Waypoint deviations', value: '17', pct: '40', tone: 'bg-cyan-400' },
-  { label: 'SAR scenes ingested', value: '12', pct: '29', tone: 'bg-teal-500' },
-  { label: 'Collaboration events', value: '8', pct: '19', tone: 'bg-teal-500' },
-] as const
+ChartJS.register(
+  CategoryScale,
+  LinearScale,
+  BarElement,
+  ArcElement,
+  Tooltip,
+  Legend,
+)
+
+function shortDate(iso: string): string {
+  return iso.length >= 10 ? iso.slice(5) : iso
+}
+
+function severityColor(severity: string | null): string {
+  const key = (severity ?? '').trim().toLowerCase()
+  if (key === 'high' || key === 'critical') return palette.severity.high
+  if (key === 'med' || key === 'medium') return palette.severity.med
+  if (key === 'low') return palette.severity.low
+  return palette.navy[500]
+}
+
+const tooltipOptions = {
+  backgroundColor: palette.chart.tooltipBg,
+  borderColor: palette.chart.tooltipBorder,
+  borderWidth: 1,
+  titleColor: palette.navy[100],
+  bodyColor: palette.navy[300],
+}
+
+function barOptions(): ChartOptions<'bar'> {
+  return {
+    responsive: true,
+    maintainAspectRatio: false,
+    animation: { duration: 250 },
+    plugins: {
+      legend: {
+        labels: { color: palette.navy[300], usePointStyle: true, boxWidth: 8 },
+      },
+      tooltip: tooltipOptions,
+    },
+    scales: {
+      x: {
+        grid: { color: palette.chart.grid },
+        ticks: { color: palette.chart.tick, maxRotation: 45, maxTicksLimit: 12 },
+      },
+      y: {
+        beginAtZero: true,
+        grid: { color: palette.chart.grid },
+        ticks: { color: palette.chart.tick, precision: 0 },
+      },
+    },
+  }
+}
+
+function buildDoughnutOptions(): ChartOptions<'doughnut'> {
+  return {
+    responsive: true,
+    maintainAspectRatio: false,
+    animation: { duration: 250 },
+    cutout: '62%',
+    plugins: {
+      legend: {
+        labels: { color: palette.navy[300], usePointStyle: true, boxWidth: 8 },
+      },
+      tooltip: tooltipOptions,
+    },
+  }
+}
+
+interface ChartPanelProps {
+  title: string
+  badge: string
+  children: React.ReactNode
+}
+
+function ChartPanel({ title, badge, children }: ChartPanelProps) {
+  return (
+    <section className="panel p-0">
+      <div className="panel-header">
+        <p className="panel-title">{title}</p>
+        <span className="badge border-slate-700 bg-slate-800/60 text-slate-300">
+          {badge}
+        </span>
+      </div>
+      <div className="panel-body">{children}</div>
+    </section>
+  )
+}
+
+function SkeletonChart() {
+  return (
+    <div className="h-64">
+      <div className="skeleton h-full w-full rounded" />
+    </div>
+  )
+}
+
+function InlineEmpty({ message }: { message: string }) {
+  return (
+    <div className="flex h-64 flex-col items-center justify-center gap-2 text-center">
+      <p className="font-mono text-xs text-slate-500">{message}</p>
+      <p className="text-xs text-slate-600">No data recorded yet.</p>
+    </div>
+  )
+}
+
+/** Guard that a series has at least one non-zero bucket worth plotting. */
+function hasCount(rows: { count: number }[]): boolean {
+  return rows.length > 0 && rows.some((r) => r.count > 0)
+}
 
 function Stats() {
+  const [stats, setStats] = useState<StatsOut | null>(null)
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState(false)
+
+  const load = useCallback(async () => {
+    setLoading(true)
+    setError(false)
+    try {
+      const { data } = await api.get<StatsOut>('/stats')
+      setStats(data)
+    } catch {
+      setError(true)
+    } finally {
+      setLoading(false)
+    }
+  }, [])
+
+  useEffect(() => {
+    void load()
+  }, [load])
+
+  const kpis = useMemo(() => {
+    const anomalies =
+      stats?.anomalies_per_day.reduce((sum, d) => sum + d.count, 0) ?? 0
+    const spills =
+      stats?.spills_by_region.reduce((sum, r) => sum + r.count, 0) ?? 0
+    const alerts =
+      stats?.alerts_by_severity?.reduce((sum, a) => sum + a.count, 0) ?? 0
+    const peak = stats?.anomalies_per_day.reduce(
+      (max, d) => Math.max(max, d.count),
+      0,
+    )
+    return { anomalies, spills, alerts, peak: peak ?? 0 }
+  }, [stats])
+
+  const anomaliesChart = useMemo<ChartData<'bar'> | null>(() => {
+    const rows: DayCount[] = stats?.anomalies_per_day ?? []
+    if (!hasCount(rows)) return null
+    return {
+      labels: rows.map((r) => shortDate(r.date)),
+      datasets: [
+        {
+          label: 'Anomalies',
+          data: rows.map((r) => r.count),
+          backgroundColor: `${palette.amber[400]}cc`,
+          borderColor: palette.amber[400],
+          borderWidth: 1,
+          borderRadius: 4,
+        },
+      ],
+    }
+  }, [stats])
+
+  const spillsChart = useMemo<ChartData<'bar'> | null>(() => {
+    const rows: RegionCount[] = stats?.spills_by_region ?? []
+    if (!hasCount(rows)) return null
+    return {
+      labels: rows.map((r) => r.region),
+      datasets: [
+        {
+          label: 'Spill detections',
+          data: rows.map((r) => r.count),
+          backgroundColor: `${palette.red[500]}aa`,
+          borderColor: palette.red[500],
+          borderWidth: 1,
+          borderRadius: 4,
+        },
+      ],
+    }
+  }, [stats])
+
+  const histogramChart = useMemo<ChartData<'bar'> | null>(() => {
+    const rows: HistogramBin[] = stats?.confidence_histogram ?? []
+    if (!hasCount(rows)) return null
+    return {
+      labels: rows.map((r) => r.bin),
+      datasets: [
+        {
+          label: 'Detections',
+          data: rows.map((r) => r.count),
+          backgroundColor: `${palette.cyan[400]}99`,
+          borderColor: palette.cyan[400],
+          borderWidth: 1,
+          borderRadius: 4,
+        },
+      ],
+    }
+  }, [stats])
+
+  const severityChart = useMemo<ChartData<'doughnut'> | null>(() => {
+    const rows: SeverityCount[] = stats?.alerts_by_severity ?? []
+    if (!hasCount(rows)) return null
+    return {
+      labels: rows.map((r) => r.severity ?? 'unknown'),
+      datasets: [
+        {
+          label: 'Alerts',
+          data: rows.map((r) => r.count),
+          backgroundColor: rows.map((r) => severityColor(r.severity)),
+          borderColor: palette.navy[900],
+          borderWidth: 2,
+        },
+      ],
+    }
+  }, [stats])
+
+  const doughnutOptions = useMemo<ChartOptions<'doughnut'>>(
+    () => buildDoughnutOptions(),
+    [],
+  )
+
+  const KPI_STRIP = [
+    { label: 'Anomalies / 14d', value: kpis.anomalies.toLocaleString(), delta: 'from /api/stats', tone: 'text-amber-400' },
+    { label: 'Spill detections', value: kpis.spills.toLocaleString(), delta: 'region grid', tone: 'text-red-500' },
+    { label: 'Peak anomalies / day', value: kpis.peak.toLocaleString(), delta: 'busiest window', tone: 'text-amber-400' },
+    { label: 'Alerts logged', value: kpis.alerts.toLocaleString(), delta: 'by severity', tone: 'text-teal-500' },
+  ] as const
+
   return (
     <PagePlaceholder
       sectionCode="SYS-05 / STATS"
@@ -17,84 +276,106 @@ function Stats() {
       owner="Task 6.7 · Analytics"
       status="in-progress"
     >
-      {/* Headline KPIs */}
+      <ErrorToast />
+
+      {/* Headline KPIs — derived from the same payload as the charts */}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <div className="kpi-card">
-          <p className="kpi-label">Alerts / 24h</p>
-          <p className="kpi-value">142</p>
-          <p className="kpi-delta text-red-500">▲ 18.3%</p>
-        </div>
-        <div className="kpi-card">
-          <p className="kpi-label">SAR Coverage</p>
-          <p className="kpi-value text-teal-500">87.2%</p>
-          <p className="kpi-delta text-teal-500">▲ 3.1 pts</p>
-        </div>
-        <div className="kpi-card">
-          <p className="kpi-label">Avg Response</p>
-          <p className="kpi-value">4m 12s</p>
-          <p className="kpi-delta text-slate-500">▼ 31s</p>
-        </div>
-        <div className="kpi-card">
-          <p className="kpi-label">Data Sources</p>
-          <p className="kpi-value">3</p>
-          <p className="kpi-delta text-slate-500">AIS · SAR · GIS</p>
-        </div>
+        {KPI_STRIP.map((kpi) => (
+          <div key={kpi.label} className="kpi-card">
+            <p className="kpi-label">{kpi.label}</p>
+            <p className={`kpi-value ${kpi.tone}`}>{kpi.value}</p>
+            <p className={`kpi-delta ${kpi.tone}`}>{kpi.delta}</p>
+          </div>
+        ))}
       </div>
 
-      <div className="mt-6 grid gap-6 lg:grid-cols-5">
-        {/* Event mix */}
-        <section className="panel lg:col-span-3">
-          <div className="panel-header">
-            <p className="panel-title">Event Mix · Last 7 Days</p>
-          </div>
-          <div className="panel-body space-y-5">
-            {STAT_BARS.map((bar) => (
-              <div key={bar.label}>
-                <div className="mb-1.5 flex items-center justify-between">
-                  <span className="text-sm text-slate-300">{bar.label}</span>
-                  <span className="font-mono text-xs text-slate-500">{bar.value}</span>
-                </div>
-                <div className="h-2 overflow-hidden rounded-full bg-slate-800">
-                  <div
-                    className={`h-full rounded-full ${bar.tone}`}
-                    style={{ width: `${bar.pct}%` }}
-                  />
-                </div>
-              </div>
-            ))}
-          </div>
+      {error ? (
+        <section className="panel mt-6 p-6">
+          <p className="text-sm text-red-400">Could not reach the statistics API.</p>
+          <p className="mt-1 text-xs text-slate-500">
+            The backend may be offline — check the connection and try again.
+          </p>
+          <button
+            type="button"
+            onClick={() => void load()}
+            className="mt-4 rounded-lg border border-cyan-400/40 bg-cyan-400/10 px-4 py-2 text-sm font-medium text-cyan-400 transition-colors hover:bg-cyan-400/20"
+          >
+            Retry
+          </button>
         </section>
+      ) : loading ? (
+        <div className="mt-6 grid gap-6 lg:grid-cols-3">
+          <div className="lg:col-span-2">
+            <ChartPanel title="Anomalies per Day · Last 14 Days" badge="bar">
+              <SkeletonChart />
+            </ChartPanel>
+          </div>
+          <ChartPanel title="Alerts by Severity" badge="doughnut">
+            <SkeletonChart />
+          </ChartPanel>
+          <ChartPanel title="Spills by Region" badge="grid 4×4">
+            <SkeletonChart />
+          </ChartPanel>
+          <div className="lg:col-span-2">
+            <ChartPanel title="Confidence Histogram" badge="10 bins">
+              <SkeletonChart />
+            </ChartPanel>
+          </div>
+        </div>
+      ) : stats == null ? (
+        <section className="panel mt-6">
+          <EmptyState
+            title="No statistics yet"
+            description="Run the ingestion + detection pipeline to populate the aggregates — empty endpoints are shown here instead of fabricated bars."
+          />
+        </section>
+      ) : (
+        <div className="mt-6 grid gap-6 lg:grid-cols-3">
+          <div className="lg:col-span-2">
+            <ChartPanel title="Anomalies per Day · Last 14 Days" badge="bar">
+              {anomaliesChart ? (
+                <div className="h-64">
+                  <Bar data={anomaliesChart} options={barOptions()} />
+                </div>
+              ) : (
+                <InlineEmpty message="No anomalies in the last 14 days" />
+              )}
+            </ChartPanel>
+          </div>
 
-        {/* Time window */}
-        <section className="panel lg:col-span-2">
-          <div className="panel-header">
-            <p className="panel-title">Readout Window</p>
-          </div>
-          <div className="panel-body space-y-4">
-            {[
-              { label: 'Period', value: '2026-08-01 → 08-08' },
-              { label: 'Resolution', value: '10 min' },
-              { label: 'Tracked vessels', value: '1,284' },
-              { label: 'Events logged', value: '991' },
-              { label: 'Critical incidents', value: '2' },
-            ].map((row) => (
-              <div key={row.label} className="flex items-center justify-between gap-3">
-                <span className="text-sm text-slate-400">{row.label}</span>
-                <span className="font-mono text-xs text-slate-300">{row.value}</span>
+          <ChartPanel title="Alerts by Severity" badge="doughnut">
+            {severityChart ? (
+              <div className="h-64">
+                <Doughnut data={severityChart} options={doughnutOptions} />
               </div>
-            ))}
-            <div className="border-t border-slate-800 pt-4">
-              <p className="text-xs leading-relaxed text-slate-500">
-                Chart.js dashboards land here in Task 6.7 — same palette object from{' '}
-                <code className="rounded bg-slate-800 px-1 font-mono text-xs text-slate-400">
-                  src/styles/theme.ts
-                </code>
-                .
-              </p>
-            </div>
+            ) : (
+              <InlineEmpty message="No alerts logged" />
+            )}
+          </ChartPanel>
+
+          <ChartPanel title="Spills by Region" badge="grid 4×4">
+            {spillsChart ? (
+              <div className="h-64">
+                <Bar data={spillsChart} options={barOptions()} />
+              </div>
+            ) : (
+              <InlineEmpty message="No spill detections in the region grid" />
+            )}
+          </ChartPanel>
+
+          <div className="lg:col-span-2">
+            <ChartPanel title="Confidence Histogram" badge="10 bins">
+              {histogramChart ? (
+                <div className="h-64">
+                  <Bar data={histogramChart} options={barOptions()} />
+                </div>
+              ) : (
+                <InlineEmpty message="No confidence scores recorded" />
+              )}
+            </ChartPanel>
           </div>
-        </section>
-      </div>
+        </div>
+      )}
     </PagePlaceholder>
   )
 }
