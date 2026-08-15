@@ -1,5 +1,3 @@
-import React from 'react'
-
 interface LoadingSkeletonProps {
   variant?: 'kpi' | 'row' | 'avatar' | 'none'
   className?: string
