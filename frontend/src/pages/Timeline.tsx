@@ -1,5 +1,6 @@
 /**
- * Event Timeline (Task 6.8) — chronological replay of real monitoring events.
+ * Event Timeline (Task 6.8 + 6.7) — chronological replay of real monitoring
+ * events with presenter transport controls.
  *
  * The backend has no single "feed" endpoint, so this page merges the real
  * sources and sorts them newest-first into one strip:
@@ -13,12 +14,27 @@
  * Everything shown is backend data — there is no mock feed here. Events that
  * carry no parseable timestamp are dropped (they cannot be placed in time),
  * and each kind can be filtered via the chips.
+ *
+ * Demo transport (Task 6.7):
+ *   * Play/Pause + 1x/2x/4x/8x controls write REPLAY_SPEED / REPLAY_PAUSED to
+ *     app_settings (via the Task 5.1 settings API); the Task 7.1 replay
+ *     script reads them live, so pause genuinely freezes the feed and the
+ *     speed buttons change the real cadence.
+ *   * While playing, the page re-polls the sources on an interval scaled by
+ *     the speed so the strip/map track the replay as it writes rows. Paused
+ *     means no polling — the map and feed freeze together.
+ *   * The scrub bar lays the events out oldest→newest; anomaly (amber) and
+ *     SAR (teal) ticks mark the moments worth narrating.
  */
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import PagePlaceholder from '../components/PagePlaceholder'
 import EmptyState from '../components/EmptyState'
 import ErrorToast from '../components/ErrorToast'
+import MapPanel from '../components/MapPanel'
+import type { SceneEntry } from '../components/MapPanel'
+import AlertCard from '../components/AlertCard'
 import { api } from '../api/client'
+import { useTimelineControl, REPLAY_SPEEDS } from '../hooks/useTimelineControl'
 import type {
   AlertListItem,
   AnomalyOut,
@@ -38,16 +54,13 @@ interface TimelineEvent {
   severity?: string | null
 }
 
-interface SceneEntry {
-  id: string
-  title?: string | null
-  acquisition_time?: string | null
-}
-
 interface ScenesResponse {
   count?: number
   scenes?: SceneEntry[]
 }
+
+/** Base poll cadence at 1x — scaled by the active replay speed. */
+const POLL_BASE_MS = 4000
 
 function parseTime(iso: string | null | undefined): number | null {
   if (!iso) return null
@@ -113,14 +126,26 @@ function severityKey(value: string | null | undefined): string {
 }
 
 function Timeline() {
+  const { speed, paused, togglePause, setSpeed } = useTimelineControl()
+
   const [events, setEvents] = useState<TimelineEvent[]>([])
+  const [vessels, setVessels] = useState<VesselOut[]>([])
+  const [anomalies, setAnomalies] = useState<AnomalyOut[]>([])
+  const [alerts, setAlerts] = useState<AlertListItem[]>([])
+  const [spills, setSpills] = useState<SpillOut[]>([])
+  const [scenes, setScenes] = useState<SceneEntry[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState(false)
   const [filter, setFilter] = useState<EventKind | 'all'>('all')
+  const [selectedMmsi, setSelectedMmsi] = useState<number | null>(null)
+  const [scrubIndex, setScrubIndex] = useState<number | null>(null)
 
-  const load = useCallback(async () => {
-    setLoading(true)
-    setError(false)
+  const load = useCallback(async (opts?: { silent?: boolean }) => {
+    const silent = opts?.silent ?? false
+    if (!silent) {
+      setLoading(true)
+      setError(false)
+    }
 
     const [vesselsRes, anomaliesRes, alertsRes, spillsRes, scenesRes] =
       await Promise.allSettled([
@@ -219,19 +244,39 @@ function Timeline() {
     })
 
     setEvents(collected)
-    setError(
-      vesselsRes.status === 'rejected' &&
-        anomaliesRes.status === 'rejected' &&
-        alertsRes.status === 'rejected' &&
-        spillsRes.status === 'rejected' &&
-        scenesRes.status === 'rejected',
-    )
-    setLoading(false)
+    setVessels(vessels)
+    setAnomalies(anomalies)
+    setAlerts(alerts)
+    setSpills(spills)
+    setScenes(scenes)
+    if (!silent) {
+      setError(
+        vesselsRes.status === 'rejected' &&
+          anomaliesRes.status === 'rejected' &&
+          alertsRes.status === 'rejected' &&
+          spillsRes.status === 'rejected' &&
+          scenesRes.status === 'rejected',
+      )
+      setLoading(false)
+    }
   }, [])
 
   useEffect(() => {
     void load()
   }, [load])
+
+  // Poll while playing (Task 6.7): the cadence scales with the replay speed and
+  // stops entirely when paused so the map + feed freeze together.
+  const loadRef = useRef(load)
+  loadRef.current = load
+  useEffect(() => {
+    if (paused) return
+    const intervalMs = Math.max(500, Math.round(POLL_BASE_MS / Math.max(speed, 0.1)))
+    const id = window.setInterval(() => {
+      void loadRef.current({ silent: true })
+    }, intervalMs)
+    return () => window.clearInterval(id)
+  }, [paused, speed])
 
   const filtered = useMemo(
     () => (filter === 'all' ? events : events.filter((e) => e.kind === filter)),
@@ -257,6 +302,33 @@ function Timeline() {
     return { oldest, newest }
   }, [events])
 
+  // Scrub bar — chronological order (oldest first).
+  const chronological = useMemo(() => [...filtered].reverse(), [filtered])
+  const playhead = useMemo(() => {
+    if (chronological.length === 0) return 0
+    const raw = scrubIndex ?? chronological.length - 1
+    return Math.max(0, Math.min(raw, chronological.length - 1))
+  }, [chronological.length, scrubIndex])
+  const playheadEvent = chronological.length > 0 ? chronological[playhead] : null
+
+  // Keep a manual scrub position valid as the filtered set shrinks/grows.
+  useEffect(() => {
+    if (scrubIndex === null) return
+    if (chronological.length === 0) {
+      setScrubIndex(null)
+    } else if (scrubIndex >= chronological.length) {
+      setScrubIndex(chronological.length - 1)
+    }
+  }, [scrubIndex, chronological.length])
+
+  const handleTogglePlay = useCallback(() => {
+    // Resuming from a manual scrub returns the playhead to the live edge.
+    if (paused) setScrubIndex(null)
+    togglePause()
+  }, [paused, togglePause])
+
+  const refreshMs = Math.max(500, Math.round(POLL_BASE_MS / Math.max(speed, 0.1)))
+
   const FILTERS: { key: EventKind | 'all'; label: string }[] = [
     { key: 'all', label: 'All' },
     { key: 'position', label: `Position (${counts.position})` },
@@ -266,12 +338,14 @@ function Timeline() {
     { key: 'alert', label: `Alert (${counts.alert})` },
   ]
 
+  const scrubMax = Math.max(0, chronological.length - 1)
+
   return (
     <PagePlaceholder
       sectionCode="SYS-06 / TIMELINE"
       title="Event Timeline"
-      description="Chronological replay of monitoring events — position fixes, AIS anomalies, SAR ingests, spill detections, and alert escalations in a single strip."
-      owner="Task 6.8 · Timeline"
+      description="Chronological replay of monitoring events — position fixes, AIS anomalies, SAR ingests, spill detections, and alert escalations in a single strip. Play/Pause freezes the feed, speed buttons change the replay cadence, and the scrub bar lays the story out oldest→newest."
+      owner="Task 6.7 · Demo Control"
       status="in-progress"
     >
       <ErrorToast />
@@ -303,6 +377,103 @@ function Timeline() {
         </div>
       </div>
 
+      {/* Demo transport: play/pause + speed + scrub bar (Task 6.7) */}
+      <section className="panel mb-6 p-0">
+        <div className="panel-header">
+          <p className="panel-title">Demo Transport</p>
+          <span className={`badge ${paused ? 'severity-high' : 'severity-low'}`}>
+            <span className="badge-dot" />
+            {paused ? 'PAUSED' : 'PLAYING'} · {speed.toFixed(0)}x
+          </span>
+        </div>
+        <div className="panel-body space-y-4">
+          <div className="flex flex-wrap items-center gap-3">
+            <button
+              type="button"
+              onClick={handleTogglePlay}
+              disabled={events.length === 0}
+              className={`rounded-lg px-4 py-2 text-sm font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-40 ${
+                paused
+                  ? 'border border-teal-400/40 bg-teal-400/10 text-teal-400 hover:bg-teal-400/20'
+                  : 'border border-amber-400/40 bg-amber-400/10 text-amber-400 hover:bg-amber-400/20'
+              }`}
+            >
+              {paused ? '▶ Play' : '❚❚ Pause'}
+            </button>
+
+            <span className="h-6 w-px bg-slate-800" />
+
+            {REPLAY_SPEEDS.map((s) => (
+              <button
+                key={s}
+                type="button"
+                onClick={() => setSpeed(s)}
+                className={`rounded-full border px-3 py-1 font-mono text-xs font-medium transition-colors ${
+                  speed === s
+                    ? 'border-cyan-400/50 bg-cyan-400/10 text-cyan-400'
+                    : 'border-slate-700 bg-slate-800/60 text-slate-400 hover:text-slate-200'
+                }`}
+              >
+                {s}x
+              </button>
+            ))}
+
+            <span className="ml-auto font-mono text-xs text-slate-500">
+              refresh {(refreshMs / 1000).toFixed(1)}s · {filtered.length} events
+            </span>
+          </div>
+
+          {/* Chronological scrub bar */}
+          <div>
+            <div className="relative">
+              {scrubMax > 0 && (
+                <div className="pointer-events-none absolute inset-x-1 top-1/2 z-0 h-3 -translate-y-1/2">
+                  {chronological.map((event, i) =>
+                    event.kind === 'anomaly' || event.kind === 'sar' ? (
+                      <span
+                        key={event.id}
+                        title={`${KIND_LABEL[event.kind]} · ${formatTime(event.time)}`}
+                        className={`absolute top-1/2 h-1.5 w-1.5 -translate-x-1/2 -translate-y-1/2 rounded-full ${
+                          event.kind === 'anomaly' ? 'bg-amber-400' : 'bg-teal-500'
+                        }`}
+                        style={{ left: `${(i / scrubMax) * 100}%` }}
+                      />
+                    ) : null,
+                  )}
+                </div>
+              )}
+              <input
+                type="range"
+                min={0}
+                max={scrubMax}
+                value={playhead}
+                onChange={(e) => setScrubIndex(Number(e.target.value))}
+                disabled={chronological.length === 0}
+                className="relative z-10 w-full accent-cyan-400"
+                aria-label="Event chronology scrubber"
+              />
+            </div>
+            <div className="mt-1 flex items-center justify-between font-mono text-[10px] text-slate-500">
+              <span>
+                {chronological.length > 0
+                  ? formatTime(chronological[0].time)
+                  : '—'}
+              </span>
+              <span className="text-cyan-400">
+                {playheadEvent
+                  ? `${formatTime(playheadEvent.time)} · ${KIND_LABEL[playheadEvent.kind]}`
+                  : 'no timestamped events'}
+              </span>
+              <span>
+                {chronological.length > 0
+                  ? formatTime(chronological[chronological.length - 1].time)
+                  : '—'}
+              </span>
+            </div>
+          </div>
+        </div>
+      </section>
+
       {/* Filter chips */}
       <div className="mb-6 flex flex-wrap gap-2">
         {FILTERS.map((chip) => (
@@ -319,6 +490,49 @@ function Timeline() {
             {chip.label}
           </button>
         ))}
+      </div>
+
+      {/* Live map + alert feed — both freeze together when paused (Task 6.7) */}
+      <div className="mb-6 grid gap-6 lg:grid-cols-3">
+        <MapPanel
+          vessels={vessels}
+          anomalies={anomalies}
+          alerts={alerts}
+          spills={spills}
+          scenes={scenes}
+          selectedMmsi={selectedMmsi}
+          onSelectVessel={setSelectedMmsi}
+        />
+
+        <section className="panel p-0">
+          <div className="panel-header">
+            <p className="panel-title">Live Alert Feed</p>
+            <span className="badge severity-med">
+              <span className="badge-dot" />
+              {alerts.length}
+            </span>
+          </div>
+          <div className="max-h-72 space-y-2 overflow-y-auto p-3">
+            {alerts.length > 0 ? (
+              alerts.slice(0, 8).map((alert) => (
+                <AlertCard
+                  key={alert.id}
+                  alert={alert}
+                  selected={alert.mmsi != null && alert.mmsi === selectedMmsi}
+                  onSelect={
+                    alert.mmsi != null
+                      ? () => setSelectedMmsi(alert.mmsi ?? null)
+                      : undefined
+                  }
+                />
+              ))
+            ) : (
+              <p className="px-2 py-6 text-center text-xs text-slate-500">
+                No live alerts — waiting for the feed…
+              </p>
+            )}
+          </div>
+        </section>
       </div>
 
       {/* Timeline strip */}
@@ -362,34 +576,44 @@ function Timeline() {
           />
         ) : (
           <div className="relative ml-3 border-l border-slate-800 pl-8">
-            {filtered.map((event) => (
-              <div key={event.id} className="relative pb-8 last:pb-0">
-                <span
-                  className={`absolute -left-[41px] top-1 h-2.5 w-2.5 rounded-full ring-4 ring-navy-950 ${KIND_DOT[event.kind]}`}
-                />
-                <div className="flex flex-wrap items-center gap-3">
-                  <span className="font-mono text-xs text-slate-500">
-                    {formatTime(event.time)}
-                  </span>
-                  <span className="badge severity-low">
-                    <span className="badge-dot" />
-                    {KIND_LABEL[event.kind]}
-                  </span>
-                  {event.severity && (
-                    <span className={`badge ${severityKey(event.severity)}`}>
-                      <span className="badge-dot" />
-                      {(event.severity || 'low').toUpperCase()}
+            {filtered.map((event) => {
+              const isPlayhead = playheadEvent != null && event.id === playheadEvent.id
+              return (
+                <div
+                  key={event.id}
+                  className={`relative pb-8 last:pb-0 ${
+                    isPlayhead
+                      ? 'rounded-lg border border-cyan-400/40 bg-cyan-400/5 px-3 py-2'
+                      : ''
+                  }`}
+                >
+                  <span
+                    className={`absolute -left-[41px] top-1 h-2.5 w-2.5 rounded-full ring-4 ring-navy-950 ${KIND_DOT[event.kind]}`}
+                  />
+                  <div className="flex flex-wrap items-center gap-3">
+                    <span className="font-mono text-xs text-slate-500">
+                      {formatTime(event.time)}
                     </span>
-                  )}
+                    <span className="badge severity-low">
+                      <span className="badge-dot" />
+                      {KIND_LABEL[event.kind]}
+                    </span>
+                    {event.severity && (
+                      <span className={`badge ${severityKey(event.severity)}`}>
+                        <span className="badge-dot" />
+                        {(event.severity || 'low').toUpperCase()}
+                      </span>
+                    )}
+                  </div>
+                  <p className="mt-1.5 text-sm font-medium text-slate-100">
+                    {event.title}
+                  </p>
+                  <p className="mt-0.5 font-mono text-xs text-slate-500">
+                    {event.meta}
+                  </p>
                 </div>
-                <p className="mt-1.5 text-sm font-medium text-slate-100">
-                  {event.title}
-                </p>
-                <p className="mt-0.5 font-mono text-xs text-slate-500">
-                  {event.meta}
-                </p>
-              </div>
-            ))}
+              )
+            })}
           </div>
         )}
       </section>

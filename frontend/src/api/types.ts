@@ -194,11 +194,17 @@ export interface StatsOut {
 export interface SettingsOut {
   anomaly_rules: Record<string, number>
   confidence_cutoff: number
+  // Demo replay transport (Task 6.7) — the Timeline page writes these and the
+  // backend replay script reads them live from app_settings.
+  replay_speed: number
+  replay_paused: boolean
 }
 
 export interface SettingsUpdate {
   anomaly_rules?: Record<string, number> | null
   confidence_cutoff?: number | null
+  replay_speed?: number | null
+  replay_paused?: boolean | null
 }
 
 
